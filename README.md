@@ -15,11 +15,11 @@ It's one self-contained `index.html` file (HTML, CSS and JavaScript together), w
 ## How it works
 
 - **📖 Recipes**: every page as a card. Search for any word (*chicken*, *soup*), tap a tag, or sort by *Not made in a while*. Tap a card to open the page.
-- **Reading a page**: swipe left or right to flip to the next recipe. Pinch or double-tap to zoom. The screen stays on while a recipe is open.
+- **Reading a recipe**: a recipe with typed ingredients and steps opens as large, clean text: servings and times at the top, then ingredients (tap one to tick it off while you cook) and numbered steps. Tap **📄** (or press `V`) to see the original scanned page, and tap it again to go back. A recipe that's only a scan opens on the page. Swipe left or right to flip to the next recipe. Pinch or double-tap to zoom. The screen stays on while a recipe is open.
 - **🍳 We made this** logs the meal for today (*Other day* changes the date, and you can add a note). Anything made in the last 14 days (you can change this) is marked **Made recently**.
 - **🗓️ Recently made**: what you've had over the past weeks, old favorites to bring back, and recipes you haven't tried yet.
 - **🥕 Fridge**: tap what you have, and it lists the recipes that use it, fewest missing ingredients first. Pantry basics (salt, oil, butter, flour…) never count as missing.
-- **✏️ Edit**: title, ♥ favorite, tags, main ingredients, notes, the website it came from, and pages (turn, reorder, add or remove).
+- **✏️ Edit**: title, ♥ favorite, tags, the recipe itself (serves, prep, cook and total time, ingredients one per line, steps one per line), main ingredients for the Fridge, notes, the website it came from, and pages (turn, reorder, add or remove). In the ingredients or steps, a line ending in `:` (like `For the dressing:`) becomes a heading, and a step starting with `Note:` or `Tip:` shows as a tip.
 - **🎲 Surprise me** opens a random recipe you haven't made recently.
 
 ## Scanning the recipe pages
@@ -37,7 +37,7 @@ Reading PDFs uses [PDF.js](https://mozilla.github.io/pdf.js/), which the app dow
 Recipe Box reads and writes the recipe files of [Paprika Recipe Manager](https://www.paprikaapp.com/), so you can trade recipes with friends who use Paprika.
 
 - **From Paprika:** in Paprika, share a recipe, or export several. Save the `.paprikarecipe` / `.paprikarecipes` file to Files (from AirDrop, Mail or Messages), then tap **➕ Add → 🌶️ From Paprika**. The title, categories (as tags), ingredients, directions, notes, times, servings, rating, website and photo all come across. Recipe Box lays the recipe out as a printed page with the photo, so it flips like everything else. A recipe already in the box is skipped, not added twice.
-- **To Paprika:** open a recipe, then **ⓘ details → 🌶️ Send to Paprika** (share sheet: AirDrop, Messages, Mail). To send many, use **⚙︎ Settings → Send … to Paprika**, which sends all recipes, or the ones you've searched or filtered to. A scanned page goes to Paprika as the recipe's photo. Ingredients and directions go as text when the page was a searchable PDF.
+- **To Paprika:** open a recipe, then **ⓘ details → 🌶️ Send to Paprika** (share sheet: AirDrop, Messages, Mail). To send many, use **⚙︎ Settings → Send … to Paprika**, which sends all recipes, or the ones you've searched or filtered to. A scanned page goes to Paprika as the recipe's photo. Typed ingredients, steps, servings and times go across as text.
 
 - **Recipe sent as plain words** (for example, Paprika's email or copied text): copy all the words, then tap **➕ Add → 📋 Paste a recipe** and paste. Recipe Box picks out the title, times, servings, description, ingredients, directions, nutrition and website, and lays it out as a printed page. It still works if the line breaks got lost in the email. Check the title afterwards: when everything arrives on one line, a Paprika category can end up on the end of it (for example *Caprese Skewers App*), so fix it with ✏️ Edit.
 
@@ -64,6 +64,7 @@ In **⚙︎ Settings**:
 | `F` | Favorite |
 | `E` | Edit details |
 | `I` | Show or hide details |
+| `V` | Typed recipe / scanned page |
 | `+` `−` `0` | Zoom in / out / fit |
 | `/` | Search |
 | `1`–`4` | Recipes / Recently made / Fridge / Add |

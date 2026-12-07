@@ -162,6 +162,27 @@ select.sel{min-height:52px;border-radius:16px;border:1px solid var(--line);backg
 .pcol img{width:100%;height:auto;background:#fff;margin:0 0 12px;box-shadow:0 6px 24px rgba(0,0,0,.45);border-radius:4px;min-height:200px}
 .pcol img.ld{min-height:0}
 .pcol .nopage{position:static;border-radius:8px;padding:50px 20px;color:#5a3a1a;font-size:18px;text-align:center;display:block}
+.pcol.txt{width:min(100%,860px);padding:12px 12px 40px}
+.rcard{background:#fffdf8;color:#2a211b;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.45);padding:28px 30px 34px;font:calc(19px * var(--z,1))/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.rcard h1{font:600 1.65em/1.15 var(--serif);margin:0 0 .3em;color:#2a211b}
+.rcard .meta{color:#7a6a5c;font-size:.85em;margin:0 0 .6em}
+.rcard .desc{font-style:italic;color:#5a4a3c;margin:0 0 .6em}
+.rcard h3{font:600 1.15em var(--serif);color:#a8462c;margin:1.1em 0 .4em;padding-bottom:.2em;border-bottom:2px solid #ead9c6}
+.rcard ul.ing{list-style:none;margin:0;padding:0}
+.rcard ul.ing li{padding:.28em 0 .28em 1.6em;position:relative;cursor:pointer;border-bottom:1px dashed #efe3d4}
+.rcard ul.ing li::before{content:"";position:absolute;left:0;top:.55em;width:.85em;height:.85em;border:2px solid #c9b29a;border-radius:4px}
+.rcard ul.ing li.done{color:#b0a294;text-decoration:line-through}
+.rcard ul.ing li.done::before{background:#a8462c;border-color:#a8462c}
+.rcard ul.ing li.sub,.rcard ol.dir li.sub{font-weight:700;cursor:default;border:0;padding-left:0;margin-top:.5em;list-style:none}
+.rcard ul.ing li.sub::before{display:none}
+.rcard ol.dir{margin:0;padding-left:1.6em}
+.rcard ol.dir li{margin:0 0 .7em;padding-left:.3em}
+.rcard ol.dir li::marker{color:#a8462c;font-weight:700}
+.rcard ol.dir li.tip{list-style:none;font-style:italic;color:#6a5a4c;margin-top:1em}
+.rcard .rnotes{background:#fff3d9;border-left:4px solid #e0a83a;padding:.6em .8em;border-radius:4px;white-space:pre-wrap}
+.rcard .from{margin-top:1.2em;font-size:.8em;color:#7a6a5c;word-break:break-all}
+.rcard .from a{color:#a8462c}
+.rcard .scanlink{margin-top:1em}
 .pcol.flipL{animation:flipL .22s ease}.pcol.flipR{animation:flipR .22s ease}
 @keyframes flipL{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
 @keyframes flipR{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
@@ -351,6 +372,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
     <button class="iconbtn" id="rClose" aria-label="Close" title="Close (Esc)">✕</button>
     <div class="zoombtns"><button class="iconbtn" id="rZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button><button class="iconbtn" id="rZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
     <div class="rt"><b id="rTitle"></b><span id="rCount"></span></div>
+    <button class="iconbtn" id="rView" title="Switch between the typed recipe and the scanned page (V)" aria-label="Show scanned page">📄</button>
     <button class="iconbtn" id="rInfo" title="Details (I)" aria-label="Details">ⓘ</button>
   </div>
   <div class="rbody">
@@ -424,7 +446,7 @@ const DB = {
 /* ====== state ====== */
 const STAPLES = ['salt','pepper','olive oil','vegetable oil','butter','flour','sugar','garlic','water','baking soda','baking powder','vanilla'];
 const TAG_IDEAS = ['Chicken','Beef','Pork','Fish','Vegetarian','Pasta','Soup','Salad','Slow cooker','Quick','Sheet pan','Breakfast','Dessert','Baking','Side dish','Holiday','Kids like it','Company'];
-let S = {name:'Recipe Box', theme:'dark', recentDays:14, keepAwake:true, sort:'stack', fridge:[], fridgeExtra:[], staples:STAPLES.slice(), homeTipHidden:false};
+let S = {name:'Recipe Box', theme:'dark', recentDays:14, keepAwake:true, sort:'stack', fridge:[], fridgeExtra:[], staples:STAPLES.slice(), homeTipHidden:false, view:'text'};
 let recipes = [], cooked = [];
 const UI = {tab:'recipes', q:'', chip:'all', mode:'each', neverSeed:Math.random()};
 const byId = id => recipes.find(r => r.id === id);
@@ -886,7 +908,7 @@ function sectionOf(text, startRe, stopRe) {
 const toMinutes = s => { s = String(s || '').toLowerCase(); if (!s) return null; const h = s.match(/(\d+(?:\.\d+)?)\s*h/), m = s.match(/(\d+)\s*m/); const t = (h ? Math.round(+h[1] * 60) : 0) + (m ? +m[1] : 0); return t || (/^\d+$/.test(s.trim()) ? +s : null); };
 const fmtCreated = t => { const d = new Date(t || Date.now()); return `${dstr(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 async function paprikaJSON(r) {
-  const P = r.paprika || {};
+  const P = Object.assign({}, r.paprika || {}, Object.fromEntries(Object.entries(r.full || {}).filter(([k, v]) => v))); // typed fields win
   const STEPS = /^\s*(instructions|directions|method|steps|preparation|how to make)\b/i;
   const ingredients = P.ingredients || sectionOf(r.text, /^\s*ingredients\b/i, STEPS) || r.ingredients.join('\n');
   const directions = P.directions || sectionOf(r.text, STEPS, /^\s*(notes?|nutrition)\b/i) ||
@@ -1013,7 +1035,7 @@ function cardHTML(r, st) {
   return `<button class="card${recent ? ' recent' : ''}" data-open="${r.id}"><div class="thumb">${thumbHTML(r)}${r.fav ? '<span class="favb">♥</span>' : ''}${recent ? '<span class="recentb">Made recently</span>' : ''}</div>
     <div class="cbody"><div class="ctitle${r.title ? '' : ' untitled'}">${esc(r.title || 'Untitled recipe')}</div><div class="cmeta${last ? '' : ' dimmeta'}">${meta}</div></div></button>`;
 }
-const hay = r => (r.title + ' ' + r.tags.join(' ') + ' ' + r.ingredients.join(' ') + ' ' + r.notes + ' ' + (r.text || '')).toLowerCase();
+const hay = r => { const T = typed(r) || {}; return (r.title + ' ' + r.tags.join(' ') + ' ' + r.ingredients.join(' ') + ' ' + r.notes + ' ' + (T.ingredients || '') + ' ' + (T.directions || '') + ' ' + (r.text || '')).toLowerCase(); };
 function sortList(list, st) {
   const by = S.sort;
   const az = (a, b) => (a.title || '~').localeCompare(b.title || '~', undefined, {numeric:true, sensitivity:'base'});
@@ -1248,14 +1270,42 @@ function closeReader() {
   R.open = false; $('#reader').classList.add('hidden'); $('#pcol').innerHTML = '';
   document.body.classList.remove('noscroll', 'reading'); keepAwake(false); render();
 }
+/* The typed recipe (full ingredients with amounts, directions, times), if there is one.
+   Recipes typed in or checked by hand keep it in r.full; Paprika and pasted recipes in r.paprika. */
+const typed = r => [r.full, r.paprika].find(f => f && (String(f.ingredients || '').trim() || String(f.directions || '').trim())) || null;
+const isSubhead = l => /:$/.test(l) && l.length < 60 || /^for the\b/i.test(l) && l.length < 40;
+function recipeCardHTML(r, T) {
+  const meta = [T.servings && 'Serves ' + T.servings, T.prep_time && 'Prep ' + T.prep_time, T.cook_time && 'Cook ' + T.cook_time, T.total_time && 'Total ' + T.total_time].filter(Boolean);
+  const ings = lines(T.ingredients), steps = lines(T.directions).filter(s => !/^step\s*\d+\.?$/i.test(s));
+  const src = r.source ? (/^https?:/i.test(r.source) ? r.source : 'https://' + r.source) : '';
+  return `<article class="rcard"><h1>${esc(r.title || 'Untitled recipe')}</h1>
+    ${meta.length ? `<p class="meta">${meta.map(esc).join(' · ')}</p>` : ''}
+    ${T.description ? `<p class="desc">${esc(T.description)}</p>` : ''}
+    ${ings.length ? `<h3>Ingredients</h3><ul class="ing">${ings.map(l => isSubhead(l) ? `<li class="sub">${esc(l)}</li>` : `<li>${esc(l.replace(/^[•·▢*-]\s*/, ''))}</li>`).join('')}</ul>` : ''}
+    ${steps.length ? `<h3>Directions</h3><ol class="dir">${steps.map(s => isSubhead(s) ? `<li class="sub">${esc(s)}</li>` : /^(notes?|tips?|freeze option|make ahead)\s*:/i.test(s) ? `<li class="tip">${esc(s)}</li>` : `<li>${esc(s.replace(/^(step\s*)?\d+[.):]?\s+/i, ''))}</li>`).join('')}</ol>` : ''}
+    ${r.notes ? `<h3>Notes</h3><div class="rnotes">${esc(r.notes)}</div>` : ''}
+    ${src ? `<div class="from">From <a href="${esc(src)}" target="_blank" rel="noopener">${esc(r.source)}</a></div>` : ''}
+    ${r.pages.length ? `<div class="scanlink"><button class="btn" data-showscan>📄 See the scanned page</button></div>` : ''}</article>`;
+}
+function setView(v) { S.view = v; saveS(); renderReader(); }
+$('#pcol').addEventListener('click', e => {
+  if (e.target.closest('[data-showscan]')) return setView('scan');
+  const li = e.target.closest('.rcard ul.ing li:not(.sub)'); if (li) li.classList.toggle('done');
+});
+$('#rView').onclick = () => setView($('#pcol').classList.contains('txt') ? 'scan' : 'text');
 function renderReader(dir) {
   const r = byId(R.ids[R.i]);
   if (!r) { R.ids = R.ids.filter(byId); if (!R.ids.length) return closeReader(); R.i = Math.min(R.i, R.ids.length - 1); return renderReader(); }
   R.zoom = 1; applyZoom();
   $('#rTitle').textContent = r.title || 'Untitled recipe';
   $('#rCount').textContent = R.ids.length > 1 ? `${R.i + 1} of ${R.ids.length} · swipe to flip` : '';
-  const pc = $('#pcol');
-  pc.innerHTML = r.pages.length ? r.pages.map(p => `<img data-full="${p}" alt="Recipe page">`).join('') : `<div class="nopage">📝 No page for this one.<br>Tap ✏️ Edit to add a photo or scan.</div>`;
+  const pc = $('#pcol'), T = typed(r), showText = T && (S.view !== 'scan' || !r.pages.length);
+  $('#rView').hidden = !(T && r.pages.length);
+  $('#rView').textContent = showText ? '📄' : '📝';
+  $('#rView').setAttribute('aria-label', showText ? 'Show scanned page' : 'Show typed recipe');
+  pc.classList.toggle('txt', !!showText);
+  if (showText) pc.innerHTML = recipeCardHTML(r, T);
+  else pc.innerHTML = r.pages.length ? r.pages.map(p => `<img data-full="${p}" alt="Recipe page">`).join('') : `<div class="nopage">📝 No page for this one.<br>Tap ✏️ Edit to add a photo or scan.</div>`;
   pc.classList.remove('flipL', 'flipR'); if (dir) { void pc.offsetWidth; pc.classList.add(dir > 0 ? 'flipL' : 'flipR'); }
   $$('img[data-full]', pc).forEach(img => fullURL(img.dataset.full).then(u => { if (u && img.isConnected) { img.onload = () => img.classList.add('ld'); img.src = u; } }));
   $('#rScroll').scrollTop = 0; $('#rScroll').scrollLeft = 0;
@@ -1345,6 +1395,7 @@ function openEditor(id) {
   const r = byId(id); if (!r) return;
   const tagSet = () => [...new Set(TAG_IDEAS.concat(allTags()).concat(r.tags))];
   const save = async () => { await saveRecipe(r); };
+  const F = Object.assign({}, typed(r) ? {ingredients:'', directions:'', servings:'', prep_time:'', cook_time:'', total_time:'', description:''} : {}, r.paprika || {}, r.full || {});
   const drawTags = () => {
     $('#eTags').innerHTML = tagSet().map(t => `<button class="chip${r.tags.includes(t) ? ' on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('');
   };
@@ -1360,7 +1411,13 @@ function openEditor(id) {
     <div class="toggle"><span>♥ Favorite</span><input type="checkbox" id="eFav" ${r.fav ? 'checked' : ''}></div>
     <h4>Tags</h4><div class="chips wrap" id="eTags"></div>
     <form class="addline" id="eTagForm"><input id="eTagNew" placeholder="New tag" autocomplete="off" enterkeyhint="done"><button class="btn" type="submit">Add tag</button></form>
-    <label class="field"><span>Main ingredients: one per line, just the key things (chicken, rice, broccoli)</span><textarea id="eIngs" rows="6">${esc(r.ingredients.join('\n'))}</textarea></label>
+    <h4>The recipe</h4>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 10px">
+      ${[['servings', 'Serves'], ['prep_time', 'Prep time'], ['cook_time', 'Cook time'], ['total_time', 'Total time']].map(([k, l]) => `<label class="field"><span>${l}</span><input data-full="${k}" value="${esc(F[k] || '')}" autocomplete="off"></label>`).join('')}
+    </div>
+    <label class="field"><span>Ingredients with amounts: one per line (a line ending in : is a heading, like "For the sauce:")</span><textarea data-full="ingredients" rows="9">${esc(F.ingredients || '')}</textarea></label>
+    <label class="field"><span>Directions: one step per line</span><textarea data-full="directions" rows="9">${esc(F.directions || '')}</textarea></label>
+    <label class="field"><span>Main ingredients: one per line, just the key things (chicken, rice, broccoli). The Fridge uses these.</span><textarea id="eIngs" rows="6">${esc(r.ingredients.join('\n'))}</textarea></label>
     ${r.text && !r.ingredients.length && guessIngredients(r.text).length ? '<button class="btn" id="eGuess">✨ Fill in from the page text</button>' : ''}
     <label class="field"><span>Notes</span><textarea id="eNotes" rows="3" placeholder="e.g. Use half the chili powder. Great with rice.">${esc(r.notes)}</textarea></label>
     <label class="field"><span>Where it's from (website, optional)</span><input id="eSource" value="${esc(r.source)}" autocomplete="off" inputmode="url"></label>
@@ -1373,6 +1430,10 @@ function openEditor(id) {
   $('#eFav').onchange = () => { r.fav = $('#eFav').checked; save(); };
   $('#eIngs').oninput = () => { r.ingredients = [...new Set($('#eIngs').value.split(/\n|,/).map(s => s.trim()).filter(Boolean))]; };
   $('#eNotes').oninput = () => { r.notes = $('#eNotes').value; };
+  $$('[data-full]', sh).forEach(el => el.oninput = () => {
+    r.full = r.full || {ingredients:F.ingredients || '', directions:F.directions || '', servings:F.servings || '', prep_time:F.prep_time || '', cook_time:F.cook_time || '', total_time:F.total_time || '', description:F.description || ''};
+    r.full[el.dataset.full] = el.value.replace(/\s+$/, '');
+  });
   $('#eSource').oninput = () => { r.source = $('#eSource').value.trim(); };
   if ($('#eText')) $('#eText').oninput = () => { r.text = $('#eText').value; };
   sh.addEventListener('change', save);
@@ -1516,7 +1577,7 @@ async function openSettings() {
 function openHelp() {
   openSheet(`<div class="help"><h2>How the Recipe Box works</h2>
     <p><b>📖 Recipes</b> shows every page like a stack of cards. Search for a word (like <i>chicken</i> or <i>soup</i>), tap a tag, or sort by <i>Not made in a while</i>. Tap a card to open the page.</p>
-    <p><b>Reading a page:</b> swipe left or right to flip to the next recipe, just like your printed stack. Pinch or double-tap to zoom. The screen stays on while a recipe is open.</p>
+    <p><b>Reading a recipe:</b> swipe left or right to flip to the next recipe, just like your printed stack. Recipes that have been typed in open as clean, large text: tap an ingredient to tick it off as you go, and tap <b>📄</b> at the top to see the original scanned page (📝 brings the typed recipe back). Pinch or double-tap to zoom. The screen stays on while a recipe is open.</p>
     <p><b>🍳 We made this</b> logs the meal for today (tap <i>Other day</i> to change the date). Recipes made in the last ${S.recentDays} days are marked <span style="color:var(--yel)">Made recently</span>, so it's easy to avoid repeats.</p>
     <p><b>🗓️ Recently made</b> lists what you've had, old favorites to bring back, and recipes you haven't tried yet.</p>
     <p><b>🥕 Fridge:</b> tap what you have, and it suggests recipes that use it, fewest missing ingredients first. It works from each recipe's <i>main ingredients</i>, so add those with ✏️ Edit.</p>
@@ -1530,6 +1591,7 @@ function openHelp() {
       <tr><td><kbd>F</kbd></td><td>Favorite</td></tr>
       <tr><td><kbd>E</kbd></td><td>Edit details</td></tr>
       <tr><td><kbd>I</kbd></td><td>Show or hide details</td></tr>
+      <tr><td><kbd>V</kbd></td><td>Typed recipe / scanned page</td></tr>
       <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Zoom in / out / fit</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Recipes / Recently made / Fridge / Add</td></tr>
@@ -1735,6 +1797,7 @@ document.addEventListener('keydown', e => {
     else if (k === 'f' || k === 'F') toggleFav();
     else if (k === 'e' || k === 'E') $('#rEdit').click();
     else if (k === 'i' || k === 'I') $('#rInfo').click();
+    else if ((k === 'v' || k === 'V') && !$('#rView').hidden) $('#rView').click();
     else if (k === '+' || k === '=') setZoom(R.zoom * 1.3);
     else if (k === '-' || k === '_') setZoom(R.zoom / 1.3);
     else if (k === '0') setZoom(1);
