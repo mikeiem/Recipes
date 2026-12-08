@@ -73,6 +73,7 @@ select.sel{min-height:52px;border-radius:16px;border:1px solid var(--line);backg
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--s1);border:1px solid var(--line);color:var(--mu);font-weight:600;font-size:15.5px;white-space:nowrap}
 .chip.on{background:var(--ac);border-color:var(--ac);color:#2a1300}
+.chip .n{font-weight:500;opacity:.7;margin-left:2px}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
 .count{color:var(--dim);font-size:14.5px;margin:0 0 10px}
 
@@ -1067,10 +1068,11 @@ function renderGrid() {
   const tags = allTags();
   if (UI.chip.startsWith('tag:') && !tags.includes(UI.chip.slice(4))) UI.chip = 'all';
   const needs = recipes.filter(r => !r.title || !r.ingredients.length).length;
-  const chips = [['all', 'All'], ['fav', '♥ Favorites'], ['fresh', 'Not made lately']]
-    .concat(needs ? [['needs', `✏️ Needs details (${needs})`]] : [])
-    .concat(tags.map(t => ['tag:' + t, t]));
-  $('#chips').innerHTML = chips.map(([k, l]) => `<button class="chip${UI.chip === k ? ' on' : ''}" data-chip="${esc(k)}">${esc(l)}</button>`).join('');
+  const tagN = t => recipes.filter(r => r.tags.includes(t)).length;
+  const chips = [['all', 'All', recipes.length], ['fav', '♥ Favorites', recipes.filter(r => r.fav).length], ['fresh', 'Not made lately', recipes.filter(r => !isRecent(st, r.id)).length]]
+    .concat(needs ? [['needs', '✏️ Needs details', needs]] : [])
+    .concat(tags.map(t => ['tag:' + t, t, tagN(t)]));
+  $('#chips').innerHTML = chips.map(([k, l, n]) => `<button class="chip${UI.chip === k ? ' on' : ''}" data-chip="${esc(k)}">${esc(l)} <span class="n">${n}</span></button>`).join('');
   $('#sort').value = S.sort;
   $('#qx').classList.toggle('hidden', !UI.q);
   const none = !recipes.length;
