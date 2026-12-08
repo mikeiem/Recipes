@@ -396,7 +396,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
 <input type="file" id="fileIn" accept="image/*,application/pdf,.pdf" multiple hidden>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="pageIn" accept="image/*,application/pdf,.pdf" multiple hidden>
-<input type="file" id="backupIn" accept=".json,application/json" hidden>
+<input type="file" id="backupIn" accept=".json,application/json" multiple hidden>
 <input type="file" id="papIn" multiple hidden><!-- no accept filter: iPad greys out file types it doesn't know, like .paprikarecipe -->
 <noscript><p style="padding:20px">Recipe Box needs JavaScript turned on.</p></noscript>
 
@@ -1496,12 +1496,16 @@ async function deliverBackup(full, share) {
     await deliver(file, share, `Backup ready: <b>${esc(file.name)}</b>`);
   } catch (e) { toast('Backup failed: ' + esc(e.message)); }
 }
-async function restoreBackup(file) {
-  toast('Reading the backup…', [], 60000);
+async function restoreBackup(fileOrFiles) {
+  const files = [].concat(fileOrFiles);
+  let added = 0, updated = 0, meals = 0, k = 0;
   try {
-    const data = JSON.parse(await file.text());
-    if (data.app !== 'recipe-box' || !Array.isArray(data.recipes)) throw new Error('this is not a Recipe Box backup file');
-    let added = 0, updated = 0, meals = 0;
+  for (const file of files) {
+    k++;
+    toast(files.length > 1 ? `Reading backup ${k} of ${files.length}…` : 'Reading the backup…', [], 120000);
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) { throw new Error(`${file.name} is not a Recipe Box backup file`); }
+    if (data.app !== 'recipe-box' || !Array.isArray(data.recipes)) throw new Error(`${file.name} is not a Recipe Box backup file`);
     if (data.images) for (const [id, im] of Object.entries(data.images)) {
       if (await DB.get('images', id)) continue;
       await DB.put('images', {id, type:im.type || 'image/jpeg', w:im.w, h:im.h, full:unb64(im.full), thumb:unb64(im.thumb)});
@@ -1516,9 +1520,13 @@ async function restoreBackup(file) {
       if (Array.isArray(data.settings.fridgeExtra)) S.fridgeExtra = [...new Set(S.fridgeExtra.concat(data.settings.fridgeExtra))];
       saveS();
     }
+  }
     hideToast(); closeSheet(); render();
-    toast(`Restored: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added.`, [], 7000);
-  } catch (e) { hideToast(); toast("Couldn't restore: " + esc(e.message)); }
+    toast(`Restored${files.length > 1 ? ` ${files.length} files` : ''}: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added.`, [], 7000);
+  } catch (e) {
+    hideToast(); render();
+    toast("Couldn't restore: " + esc(e.message) + (k > 1 ? `. ${k > 2 ? `The ${k - 1} files before it were` : 'The file before it was'} restored (${plural(added, 'new recipe')}).` : ''));
+  }
 }
 async function openSettings() {
   let usage = '';
@@ -1545,7 +1553,7 @@ async function openSettings() {
       <button class="btn" id="pExport">🌶️ Send ${UI.chip !== 'all' || UI.q ? `these ${plural(visibleList().length, 'recipe')}` : `all ${plural(recipes.length, 'recipe')}`} to Paprika</button>
     </div>
     <p style="font-size:14.5px">In Paprika, share a recipe (or export recipes) and save the file to Files, then add it here. Recipes you send open in Paprika with their title, tags, ingredients, notes and a picture of the page.</p>
-    <p style="font-size:14.5px">A <b>full backup</b> has every page, for safekeeping or setting up another iPad. <b>Notes only</b> has titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step. Restoring merges: nothing on this device is deleted.</p>
+    <p style="font-size:14.5px">A <b>full backup</b> has every page, for safekeeping or setting up another iPad. <b>Notes only</b> has titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step. Restoring merges: nothing on this device is deleted. You can pick several backup files at once (tap <b>Select</b> in the file picker).</p>
     <h4>Clean up</h4>
     <div class="btnrow" style="justify-content:flex-start">
       ${samples ? `<button class="btn" id="bSamples">Remove the ${samples} sample recipes</button>` : '<button class="btn" id="bAddSamples">Add sample recipes</button>'}
@@ -1769,7 +1777,7 @@ $('#papIn').onchange = e => {
   if (bad.length === fs.length) return toast(`That isn't a Paprika file. Look for a name ending in <b>.paprikarecipe</b> or <b>.paprikarecipes</b>.`, [], 7000);
   closeSheet(); setTab('add'); importFiles(fs, 'each');
 };
-$('#backupIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreBackup(f); };
+$('#backupIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) restoreBackup(fs); };
 const drop = $('#drop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
