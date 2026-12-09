@@ -51,12 +51,15 @@ section.screen{display:none}
 section.screen.on{display:block;animation:fade .2s ease}
 @keyframes fade{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
 
-nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);
   background:color-mix(in srgb,var(--s1) 94%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line);
   padding:6px calc(8px + var(--safe-r)) calc(6px + var(--safe-b)) calc(8px + var(--safe-l))}
 nav.tabs button{min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--dim);font-size:13.5px;font-weight:650;border-radius:14px;max-width:220px;justify-self:center;width:100%}
 nav.tabs button .ti{font-size:25px;line-height:1.1}
 nav.tabs button.on{color:var(--tx);background:var(--s2)}
+nav.tabs button .ti{position:relative}
+.tbadge{position:absolute;top:-4px;left:calc(100% - 6px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--ac);color:#2a1300;font-size:12.5px;font-weight:800;line-height:20px;text-align:center}
+.tbadge:empty{display:none}
 
 /* controls */
 .btn{min-height:52px;padding:0 20px;border-radius:16px;background:var(--s2);font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);color:var(--tx);text-decoration:none}
@@ -133,6 +136,26 @@ select.sel{min-height:52px;border-radius:16px;border:1px solid var(--line);backg
 .fchip.staple.on{background:var(--s3);color:var(--tx);border-style:solid}
 .addline{display:flex;gap:8px;margin-top:12px}
 .addline input{flex:1;min-width:0;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--s2);padding:0 14px;font-size:17px;outline:none}
+/* shopping list */
+.aisle{margin:18px 0 6px;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
+.sline{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.sitem{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 2px;text-align:left;color:var(--tx);font-size:17.5px}
+.sitem .sbox{width:24px;height:24px;border:2px solid var(--mu);border-radius:6px;flex:none;display:grid;place-items:center;font-size:15px;font-weight:900}
+.sitem .stx{min-width:0}
+.sitem small{display:block;color:var(--dim);font-size:13.5px;margin-top:1px}
+.sitem.done .stx{color:var(--dim);text-decoration:line-through}
+.sitem.done .sbox{background:var(--ok);border-color:var(--ok);color:#10240f}
+.sitem.done .sbox::after{content:"✓"}
+.sdel{width:44px;height:44px;border-radius:22px;color:var(--dim);flex:none;font-weight:800}
+.srow{display:flex;align-items:center;gap:6px}
+.srow .row{flex:1;margin-bottom:8px}
+.spick{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:6px 2px;text-align:left;border-bottom:1px solid var(--line);font-size:17px;color:var(--dim)}
+.spick .sbox{width:24px;height:24px;border:2px solid var(--mu);border-radius:6px;flex:none;display:grid;place-items:center;font-size:15px;font-weight:900}
+.spick.on{color:var(--tx)}
+.spick.on .sbox{background:var(--ac);border-color:var(--ac);color:#2a1300}
+.spick.on .sbox::after{content:"✓"}
+.spick small{color:var(--yel);font-size:13.5px;margin-left:6px}
+.spick.head{font-weight:700;color:var(--mu);border:0;min-height:0;padding-top:12px;cursor:default}
 .badge{display:inline-block;background:var(--ok);color:#10240f;font-weight:700;font-size:12.5px;padding:2px 8px;border-radius:9px;margin-left:6px;vertical-align:2px}
 
 /* add */
@@ -331,6 +354,24 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
     </div>
   </section>
 
+  <!-- SHOPPING LIST -->
+  <section class="screen" id="s-shop">
+    <div class="twocol">
+      <div class="panel">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="flex:1">Shopping list</h3><button class="btn" id="shopShare">📤 Send</button><button class="btn" id="shopClearDone">Clear ticked</button></div>
+        <p class="sub" id="shopSub"></p>
+        <form class="addline" id="shopAdd" style="margin-top:0"><input id="shopInput" placeholder="Add something (e.g. paper towels)" autocomplete="off" enterkeyhint="done"><button class="btn" type="submit">Add</button></form>
+        <div id="shopList"></div>
+      </div>
+      <div class="panel">
+        <h3>Recipes on the list</h3>
+        <p class="sub" id="shopRecSub">Open a recipe and tap <b>🛒</b> to add what it needs.</p>
+        <div id="shopRecipes" data-list="shop"></div>
+        <button class="btn" id="shopClearAll" style="margin-top:8px">Clear the whole list</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ADD -->
   <section class="screen" id="s-add">
     <div class="tip hidden" id="homeTip"><span>📲</span><span><b>Before adding pages on an iPad:</b> in Safari tap <b>Share → Add to Home Screen</b>, then open Recipe Box from the Home Screen and add pages there. The Home Screen app keeps its own copy, safe from Safari's clean-ups.</span><button id="homeTipX" aria-label="Hide tip">✕</button></div>
@@ -364,6 +405,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
   <button data-tab="recipes"><span class="ti">📖</span>Recipes</button>
   <button data-tab="recent"><span class="ti">🗓️</span>Recently made</button>
   <button data-tab="fridge"><span class="ti">🥕</span>Fridge</button>
+  <button data-tab="shop"><span class="ti">🛒<span class="tbadge" id="shopBadge"></span></span>Shopping</button>
   <button data-tab="add"><span class="ti">➕</span>Add</button>
 </nav>
 
@@ -383,6 +425,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
   <div class="rbot">
     <button class="btn nav" id="rPrev" aria-label="Previous recipe" title="Previous (←)">‹</button>
     <button class="btn primary grow" id="rCook" title="We made this (C)">🍳<span class="lbl keep"> We made this</span></button>
+    <button class="btn" id="rShop" title="Add to shopping list (L)" aria-label="Add to shopping list">🛒<span class="lbl"> List</span></button>
     <button class="btn" id="rFav" title="Favorite (F)" aria-label="Favorite">♥<span class="lbl"> Favorite</span></button>
     <button class="btn" id="rEdit" title="Edit details (E)" aria-label="Edit">✏️<span class="lbl"> Edit</span></button>
     <button class="btn nav" id="rNext" aria-label="Next recipe" title="Next (→)">›</button>
@@ -447,7 +490,7 @@ const DB = {
 /* ====== state ====== */
 const STAPLES = ['salt','pepper','olive oil','vegetable oil','butter','flour','sugar','garlic','water','baking soda','baking powder','vanilla'];
 const TAG_IDEAS = ['Chicken','Beef','Pork','Fish','Vegetarian','Pasta','Soup','Salad','Slow cooker','Quick','Sheet pan','Breakfast','Dessert','Baking','Side dish','Holiday','Kids like it','Company'];
-let S = {name:'Recipe Box', theme:'dark', recentDays:14, keepAwake:true, sort:'stack', fridge:[], fridgeExtra:[], staples:STAPLES.slice(), homeTipHidden:false, view:'text'};
+let S = {name:'Recipe Box', theme:'dark', recentDays:14, keepAwake:true, sort:'stack', fridge:[], fridgeExtra:[], staples:STAPLES.slice(), homeTipHidden:false, view:'text', shop:[]};
 let recipes = [], cooked = [];
 const UI = {tab:'recipes', q:'', chip:'all', mode:'each', neverSeed:Math.random()};
 const byId = id => recipes.find(r => r.id === id);
@@ -1024,7 +1067,9 @@ function render() {
   if (UI.tab === 'recipes') renderGrid();
   else if (UI.tab === 'recent') renderRecent();
   else if (UI.tab === 'fridge') renderFridge();
+  else if (UI.tab === 'shop') renderShop();
   else renderAdd();
+  shopBadge();
   if (R.open) renderInfo();
 }
 
@@ -1155,6 +1200,108 @@ function renderFridge() {
       ${st.last[x.r.id] ? `<br><span class="y">Made ${esc(agoText(st.last[x.r.id]))}</span>` : ''}</span></button>`;
   $('#fridgeResults').innerHTML = res.map(row).join('') + (mention.length ? `<h4 style="margin:16px 0 8px;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)">Also mentioned on these pages</h4>` + mention.map(row).join('') : '');
   hydrate($('#fridgeResults'));
+}
+
+/* ====== shopping list ====== */
+/* S.shop = [{id, text, aisle, rid, rt, done}]: one line per thing to buy, in the store's usual order. */
+const AISLES = ['Produce', 'Meat & seafood', 'Dairy & eggs', 'Bakery', 'Frozen', 'Pantry', 'Spices', 'Other'];
+const SHOP_UNITS = 'cups?|c|tablespoons?|tbsps?|tbs|tbl|teaspoons?|tsps?|t|pounds?|lbs?|ounces?|oz|fl|grams?|g|kg|ml|liters?|l|quarts?|qts?|pints?|pts?|gallons?|cans?|jars?|packages?|pkgs?|packets?|boxes?|bags?|bottles?|sticks?|cloves?|heads?|bunch(?:es)?|sprigs?|stalks?|ribs?|slices?|pieces?|pinch(?:es)?|dash(?:es)?|handfuls?|envelopes?|containers?|whole|large|medium|small|about|approx|plus|to|or|x|of|a|an';
+/* The thing itself, without amount, size or prep: "2 (14-oz) cans black beans, rinsed" -> "black beans". */
+const PREP_WORDS = new Set('peeled seeded chopped diced minced sliced cooked drained rinsed boneless skinless ripe fresh trimmed halved cubed shredded grated softened melted divided optional and or thawed cut into pieces beaten cored pitted crumbled packed sifted toasted roasted finely coarsely thinly roughly'.split(' '));
+function ingName(line) {
+  const parts = String(line).toLowerCase().replace(/\[jen:[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/^[•·▢*-]\s*/, '').split(',');
+  // "1 pound skinless, boneless chicken" or "peeled, seeded and chopped tomatoes": skip parts that are only prep words
+  let s = parts.find(p => p.replace(/[\d½⅓⅔¼¾⅛./-]/g, ' ').split(/\s+/).filter(Boolean).some(w => !PREP_WORDS.has(w) && !new RegExp(`^(?:${SHOP_UNITS})$`).test(w))) || parts[0];
+  s = s.replace(new RegExp(`^(?:\\s*(?:[\\d½⅓⅔¼¾⅛⅜⅝⅞][\\d½⅓⅔¼¾⅛⅜⅝⅞./-]*|(?:${SHOP_UNITS})\\b\\.?|-)\\s*)+`, 'i'), '');
+  return s.replace(/\b(to taste|for (garnish|serving|the pan))\b.*$/, '').replace(/\s+/g, ' ').trim();
+}
+function aisleOf(line) {
+  const L = String(line).toLowerCase().replace(/\[jen:[^\]]*\]/g, ' '), n = ingName(line) || L;
+  if (/\bfrozen\b|phyllo|puff pastry|ice cream|tater tots|hash browns/.test(L.replace(/\([^)]*\)/g, ' ').split(',')[0])) return 'Frozen';
+  if (/^(\w+ )?salt\b|^(freshly )?(ground |cracked )?(black |white )?pepper(corns)?$|black pepper|pepper flakes|chil[ei] flakes|crushed red pepper|cayenne|paprika|cumin|chil[ei] powder|cinnamon|nutmeg|cardamom|allspice|turmeric|coriander|curry powder|garam masala|bay lea|seasoning|vanilla|extract\b|garlic powder|onion powder|ground ginger|(ground|whole) cloves|(mustard|fennel|cumin|caraway|celery) seeds?|saffron|sumac|herbes|za.atar|^dried (oregano|basil|thyme|rosemary|parsley|dill|sage|tarragon|marjoram|mint)|^(oregano|thyme|marjoram)$/.test(n)) return 'Spices';
+  if (/\b(peanut|almond|nut|apple|cashew|sunflower) butter\b/.test(n)) return 'Pantry';
+  if (/\b(cans?|canned|jars?|jarred|paste|sauce|broth|stock|bouillon|soup|dried|sun-dried|coconut milk|almond milk|evaporated|condensed|strained tomatoes|crushed tomatoes|tomato puree|passata)\b/.test(L)) return 'Pantry';
+  if (/\b(bread|baguettes?|tortillas?|pitas?|buns?|rolls?|croissants?|bagels?|english muffins?|naan|pie crusts?|pizza dough|crusts?|biscuits|croutons)\b/.test(n)) return 'Bakery';
+  if (/\b(chicken|beef|pork|lamb|turkey|sausages?|bacon|ham|prosciutto|pancetta|chorizo|pepperoni|salami|steaks?|chuck|brisket|roast|short ribs|veal|meatballs?|ground meat|shrimp|prawns|salmon|fish|cod|tilapia|halibut|crab|lobster|scallops?|clams|mussels|tuna|mahi|crabmeat|luncheon meat)\b/.test(n)) return 'Meat & seafood';
+  if (/\b(milk|cream|half-and-half|half and half|half & half|butter|buttermilk|cheese|cheddar|mozzarella|parmesan|parmigiano|pecorino|romano|ricotta|feta|gruy[eè]re|fontina|mascarpone|asadero|cotija|jack|asiago|provolone|swiss|brie|gouda|tortellini|ravioli|margarine|whipped topping|yogurt|cr[eè]me fra[iî]che|eggs?|egg whites|egg yolks|ghee)\b/.test(n)) return 'Dairy & eggs';
+  if (/\b(onions?|garlic|shallots?|lemons?|limes?|oranges?|apples?|bananas?|berries|strawberries|blueberries|raspberries|tomato(es)?|potato(es)?|carrots?|celery|peppers?|jalape[nñ]os?|poblanos?|serranos?|chiles?|chilies|lettuce|romaine|spinach|kale|chard|cabbage|broccoli|cauliflower|zucchini|squash|mushrooms?|cilantro|parsley|basil|mint|dill|thyme|rosemary|sage|chives|ginger|avocados?|cucumbers?|corn|scallions?|green onions?|leeks?|fennel|asparagus|green beans|snap peas|peas|mangos?|mangoes|pears?|peaches|grapes|sweet potato(es)?|radish(es)?|arugula|sprouts|lemongrass|lime leaves|eggplants?|beets?|herbs|greens|melon|pineapple|cranberries|rhubarb|yams?|tomatillos?|plums?|kiwi|cherries|bok choy|jicama|watercress|okra|artichokes?|nectarines?|broccolini|parsnips?|pumpkin|gingerroot|mandarins?|clementines?|turnips?|rutabaga|celery root|apricots?|figs?|pomegranate|papaya|grapefruit|sprouts|microgreens|endive|radicchio|frisee|blackberries|lettuces|tarragon)\b/.test(n)) return 'Produce';
+  if (/\b(oil|vinegar|flour|sugar|honey|syrup|molasses|rice|pasta|spaghetti|noodles|penne|fettuccine|macaroni|linguine|lasagna|orzo|gnocchi|shells|beans|chickpeas|lentils|quinoa|oats|cornmeal|cornstarch|baking|yeast|breadcrumbs|panko|crackers|chips|nuts|almonds|walnuts|pecans|peanuts|cashews|pistachios|raisins|chocolate|cocoa|peanut butter|mayo|mayonnaise|mustard|ketchup|soy|tamari|miso|salsa|olives|capers|wine|vermouth|sherry|beer|porter|tahini|spray|gelatin|cereal|coconut|seeds|tea|coffee|nutritional yeast|grape leaves|tofu|noodle|pappardelle|catsup|liquid smoke|sriracha|mirin|clam juice|cake mix|bisquick|oatmeal|treacle|guinness|stout|sprinkles|pepitas|marshmallows|graham|pudding mix|jell-o|sake|rum|vodka|brandy|bourbon|whiskey|liqueur|limoncello|pretzels|popcorn|couscous|horseradish|marsala|amaretto|ladyfingers?|ladyfinger cookies|nori|tapioca|marshmallow creme)\b/.test(n)) return 'Pantry';
+  return 'Other';
+}
+/* Salt, pepper, water and whatever Jen marked "always in the pantry" on the Fridge page start unticked. */
+const shopSkip = line => {
+  const n = ingName(line); if (!n) return true;
+  if (/^(\w+ )?salt\b|^(freshly )?(ground |cracked )?(black )?pepper$|^salt and|^(hot |cold |warm |boiling |ice |lukewarm |chilled )?water\b|^ice\b/.test(n)) return true;
+  const core = n.replace(/\b(extra[- ]virgin|extra|virgin|light|pure|good|unsalted|salted|granulated|all[- ]purpose|kosher|fine|coarse|freshly|ground|cold|softened|melted|minced|fresh|large|extract|cloves?( of)?)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const w = words(core || n).sort().join(' ');   // exact match only: "butter" yes, "peanut butter" no
+  return S.staples.some(st => words(st).sort().join(' ') === w);
+};
+const shopLeft = () => S.shop.filter(i => !i.done).length;
+function shopBadge() { const n = shopLeft(); $('#shopBadge').textContent = n ? (n > 99 ? '99+' : n) : ''; }
+function saveShop() { saveS(); shopBadge(); if (UI.tab === 'shop') renderShop(); }
+function shopUndo(before, msg) { toast(msg, [['Undo', () => { S.shop = before; saveShop(); }]], 6000); }
+function ingredientLines(r) {
+  const T = typed(r), out = [];
+  if (T && String(T.ingredients || '').trim()) {
+    for (const l of lines(T.ingredients)) out.push(isSubhead(l) ? {head:l} : {text:l.replace(/^[•·▢*-]\s*/, '')});
+  } else for (const i of r.ingredients) out.push({text:i});
+  return out;
+}
+function openShopPicker(id) {
+  const r = byId(id); if (!r) return;
+  const items = ingredientLines(r);
+  if (!items.some(x => x.text)) return toast('This recipe has no ingredients typed in yet. Tap ✏️ Edit to add them.');
+  const onList = new Set(S.shop.filter(i => i.rid === r.id && !i.done).map(i => i.text));
+  items.forEach(x => { if (x.text) { x.have = onList.has(x.text); x.on = !x.have && !shopSkip(x.text); } });
+  const draw = () => {
+    const n = items.filter(x => x.on).length;
+    $('#spRows').innerHTML = items.map((x, i) => x.head ? `<div class="spick head">${esc(x.head)}</div>`
+      : `<button class="spick${x.on ? ' on' : ''}" data-sp="${i}"><span class="sbox"></span><span>${esc(x.text)}${x.have ? '<small>already on the list</small>' : ''}</span></button>`).join('');
+    $('#spAdd').textContent = n ? `🛒 Add ${plural(n, 'item')} to the list` : 'Nothing ticked';
+    $('#spAdd').disabled = !n;
+    $('#spAll').textContent = items.some(x => x.text && !x.on) ? 'Tick all' : 'Untick all';
+  };
+  openSheet(`<h2>Add to the shopping list</h2>
+    <p class="sub" style="margin-top:0"><b>${esc(r.title || 'Untitled recipe')}</b>. Untick anything you already have. Salt, pepper, water and the Fridge page's "always in the pantry" things start unticked.</p>
+    <div id="spRows"></div>
+    <div class="sheetfoot"><button class="btn" id="spAll"></button><button class="btn primary" id="spAdd"></button></div>`);
+  draw();
+  $('#spRows').onclick = e => { const b = e.target.closest('[data-sp]'); if (!b) return; const x = items[+b.dataset.sp]; x.on = !x.on; draw(); };
+  $('#spAll').onclick = () => { const all = items.some(x => x.text && !x.on); items.forEach(x => { if (x.text) x.on = all; }); draw(); };
+  $('#spAdd').onclick = () => {
+    const add = items.filter(x => x.on).map(x => ({id:uid(), text:x.text, aisle:aisleOf(x.text), rid:r.id, rt:r.title || 'Untitled recipe', done:false}));
+    if (!add.length) return;
+    S.shop = S.shop.concat(add); saveShop(); closeSheet();
+    toast(`🛒 Added ${plural(add.length, 'item')} to the shopping list.`, [['Show list', () => { if (R.open) closeReader(); setTab('shop'); }]], 6000);
+  };
+}
+function shopText() {
+  const left = S.shop.filter(i => !i.done);
+  return AISLES.map(a => { const its = left.filter(i => aisleOf(i.text) === a); return its.length ? `${a}:\n` + its.map(i => '• ' + i.text).join('\n') : ''; }).filter(Boolean).join('\n\n');
+}
+async function shareShop() {
+  if (!shopLeft()) return toast('The list is empty.');
+  const text = 'Shopping list\n\n' + shopText();
+  if (navigator.share) { try { await navigator.share({title:'Shopping list', text}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Copied the list. Paste it into a message or note.'); }
+  catch (e) { toast("Couldn't share the list from here."); }
+}
+function renderShop() {
+  const all = S.shop, left = shopLeft();
+  $('#shopSub').textContent = all.length ? `${plural(left, 'thing')} to get${all.length > left ? `, ${all.length - left} ticked` : ''}. Tap to tick off; grouped the way most stores are laid out.` : '';
+  const key = i => ingName(i.text) || i.text.toLowerCase();
+  $('#shopList').innerHTML = all.length ? AISLES.map(a => {
+    const its = all.filter(i => aisleOf(i.text) === a).sort((x, y) => key(x).localeCompare(key(y)));
+    return its.length ? `<h4 class="aisle">${esc(a)}</h4>` + its.map(i => `<div class="sline"><button class="sitem${i.done ? ' done' : ''}" data-sitem="${i.id}"><span class="sbox"></span><span class="stx">${esc(i.text)}${i.rt ? `<small>for ${esc(i.rt)}</small>` : ''}</span></button><button class="sdel" data-sdel="${i.id}" aria-label="Take off the list">✕</button></div>`).join('') : '';
+  }).join('') : '<div class="empty" style="padding:24px 8px"><div class="emo">🛒</div><h2>The list is empty</h2><p>Open a recipe and tap <b>🛒</b> to add what it needs, or type something above.</p></div>';
+  const recs = [...new Set(all.filter(i => i.rid).map(i => i.rid))].map(byId).filter(Boolean);
+  $('#shopRecSub').innerHTML = recs.length ? 'Tap one to open it. ✕ takes its things off the list.' : 'Open a recipe and tap <b>🛒</b> to add what it needs.';
+  $('#shopRecipes').innerHTML = recs.map(r => { const n = all.filter(i => i.rid === r.id && !i.done).length;
+    return `<div class="srow"><button class="row" data-open="${r.id}"><span class="rimg">${thumbHTML(r)}</span><span class="rt"><b>${esc(r.title || 'Untitled recipe')}</b><span>${n ? plural(n, 'thing') + ' to get' : '<span class="ok">✓ All got</span>'}</span></span></button><button class="sdel" data-sdrop="${r.id}" aria-label="Take this recipe off the list">✕</button></div>`; }).join('');
+  hydrate($('#shopRecipes'));
+  $('#shopClearAll').classList.toggle('hidden', !all.length);
+  $('#shopClearDone').disabled = all.length === left;
+  $('#shopShare').disabled = !left;
 }
 
 /* ====== add ====== */
@@ -1473,7 +1620,7 @@ function typeOne() {
 function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function unb64(s) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
 async function makeBackup(full) {
-  const meta = {app:'recipe-box', version:1, exported:new Date().toISOString(), full, recipes, cooked, settings:{staples:S.staples, fridgeExtra:S.fridgeExtra}};
+  const meta = {app:'recipe-box', version:1, exported:new Date().toISOString(), full, recipes, cooked, settings:{staples:S.staples, fridgeExtra:S.fridgeExtra, shop:S.shop}};
   let json = JSON.stringify(meta); const parts = [];
   if (full) {
     parts.push(json.slice(0, -1) + ',"images":{');
@@ -1518,6 +1665,7 @@ async function restoreBackup(fileOrFiles) {
     for (const c of data.cooked || []) if (!cooked.some(x => x.id === c.id)) { await DB.put('cooked', c); cooked.push(c); meals++; }
     if (data.settings) {
       if (Array.isArray(data.settings.fridgeExtra)) S.fridgeExtra = [...new Set(S.fridgeExtra.concat(data.settings.fridgeExtra))];
+      if (Array.isArray(data.settings.shop)) for (const i of data.settings.shop) if (i && i.id && i.text && !S.shop.some(x => x.id === i.id)) S.shop.push(i);
       saveS();
     }
   }
@@ -1591,6 +1739,7 @@ function openHelp() {
     <p><b>🍳 We made this</b> logs the meal for today (tap <i>Other day</i> to change the date). Recipes made in the last ${S.recentDays} days are marked <span style="color:var(--yel)">Made recently</span>, so it's easy to avoid repeats.</p>
     <p><b>🗓️ Recently made</b> lists what you've had, old favorites to bring back, and recipes you haven't tried yet.</p>
     <p><b>🥕 Fridge:</b> tap what you have, and it suggests recipes that use it, fewest missing ingredients first. It works from each recipe's <i>main ingredients</i>, so add those with ✏️ Edit.</p>
+    <p><b>🛒 Shopping list:</b> open a recipe and tap <b>🛒</b>, untick what you already have, and the rest goes on the list, grouped by store aisle. Tap things off in the store, or type extras at the top. <b>📤 Send</b> shares the list as a text message or note.</p>
     <p><b>➕ Add</b> takes scanned pages (JPG, PNG or PDF) or a photo. Everything stays on this device. Save a backup now and then from ⚙︎ Settings.</p>
     <p><b>🌶️ Paprika:</b> to get a recipe from a friend who uses the Paprika app, have them share it, save the file to Files, then tap <b>➕ Add → From Paprika</b>. To send one back, open it and tap <b>🌶️ Send to Paprika</b> in the details (or send many from ⚙︎ Settings). If someone emails a recipe as plain words instead, copy the words and tap <b>➕ Add → 📋 Paste a recipe</b>.</p>
     <p><b>🎲 Surprise me</b> opens a random recipe you haven't made recently.</p>
@@ -1604,7 +1753,8 @@ function openHelp() {
       <tr><td><kbd>V</kbd></td><td>Typed recipe / scanned page</td></tr>
       <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Zoom in / out / fit</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
-      <tr><td><kbd>1</kbd>–<kbd>4</kbd></td><td>Recipes / Recently made / Fridge / Add</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Add the recipe to the shopping list</td></tr>
+      <tr><td><kbd>1</kbd>–<kbd>5</kbd></td><td>Recipes / Recently made / Fridge / Shopping / Add</td></tr>
       <tr><td><kbd>S</kbd></td><td>Surprise me</td></tr>
       <tr><td><kbd>,</kbd></td><td>Settings and backup</td></tr>
       <tr><td><kbd>?</kbd></td><td>This help</td></tr>
@@ -1754,6 +1904,30 @@ $('#fridgeAdd').onsubmit = e => {
   $('#fridgeInput').value = ''; saveS(); renderFridge();
 };
 $('#fridgeClear').onclick = () => { S.fridge = []; saveS(); renderFridge(); };
+$('#shopList').onclick = e => {
+  const t = e.target.closest('[data-sitem]');
+  if (t) { const i = S.shop.find(x => x.id === t.dataset.sitem); if (i) { i.done = !i.done; saveShop(); } return; }
+  const d = e.target.closest('[data-sdel]');
+  if (d) { const before = S.shop.slice(), i = S.shop.find(x => x.id === d.dataset.sdel); S.shop = S.shop.filter(x => x !== i); saveShop(); if (i) shopUndo(before, `Took <b>${esc(i.text)}</b> off the list.`); }
+};
+$('#shopRecipes').addEventListener('click', e => {
+  const d = e.target.closest('[data-sdrop]'); if (!d) return;
+  e.stopPropagation(); const before = S.shop.slice(), r = byId(d.dataset.sdrop);
+  S.shop = S.shop.filter(x => x.rid !== d.dataset.sdrop); saveShop();
+  shopUndo(before, `Took <b>${esc(r ? r.title : 'that recipe')}</b> off the list.`);
+});
+$('#shopAdd').onsubmit = e => {
+  e.preventDefault(); const v = $('#shopInput').value.trim(); if (!v) return;
+  S.shop.push({id:uid(), text:v, aisle:aisleOf(v), rid:'', rt:'', done:false});
+  $('#shopInput').value = ''; saveShop();
+};
+$('#shopShare').onclick = shareShop;
+$('#shopClearDone').onclick = () => { const before = S.shop.slice(), n = S.shop.filter(i => i.done).length; if (!n) return; S.shop = S.shop.filter(i => !i.done); saveShop(); shopUndo(before, `Cleared ${plural(n, 'ticked item')}.`); };
+$('#shopClearAll').onclick = async () => {
+  if (!S.shop.length || !await confirmBox(`Clear all ${plural(S.shop.length, 'item')} from the shopping list?`, 'Clear the list', true)) return;
+  const before = S.shop.slice(); S.shop = []; saveShop(); shopUndo(before, 'Cleared the shopping list.');
+};
+$('#rShop').onclick = () => { const id = R.ids[R.i]; if (id) openShopPicker(id); };
 $('#pickFiles').onclick = () => $('#fileIn').click();
 $('#takePhoto').onclick = () => $('#camIn').click();
 $('#typeOne').onclick = typeOne;
@@ -1805,6 +1979,7 @@ document.addEventListener('keydown', e => {
     else if (k === 'ArrowLeft' || (k === ' ' && e.shiftKey) || k === 'PageUp') { e.preventDefault(); flip(-1); }
     else if (k === 'c' || k === 'C') $('#rCook').click();
     else if (k === 'f' || k === 'F') toggleFav();
+    else if (k === 'l' || k === 'L') $('#rShop').click();
     else if (k === 'e' || k === 'E') $('#rEdit').click();
     else if (k === 'i' || k === 'I') $('#rInfo').click();
     else if ((k === 'v' || k === 'V') && !$('#rView').hidden) $('#rView').click();
@@ -1813,7 +1988,7 @@ document.addEventListener('keydown', e => {
     else if (k === '0') setZoom(1);
     return;
   }
-  if (k >= '1' && k <= '4') setTab(['recipes', 'recent', 'fridge', 'add'][+k - 1]);
+  if (k >= '1' && k <= '5') setTab(['recipes', 'recent', 'fridge', 'shop', 'add'][+k - 1]);
   else if (k === '/') { e.preventDefault(); setTab('recipes'); $('#q').focus(); }
   else if (k === 's' || k === 'S') surprise();
   else if (k === ',') openSettings();
