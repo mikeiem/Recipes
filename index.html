@@ -986,7 +986,7 @@ async function paprikaJSON(r) {
   }
   let host = ''; try { host = r.source ? new URL(/^https?:/i.test(r.source) ? r.source : 'https://' + r.source).hostname.replace(/^www\./, '') : ''; } catch (e) {}
   const j = {uid:P.uid || uuid(), name:r.title || 'Untitled recipe', ingredients, directions, notes:r.notes || '', description:P.description || '',
-    source:P.source || host, source_url:r.source || '', image_url:P.image_url || '', categories:r.tags.slice(), rating:P.rating || 0, on_favorites:!!r.fav,
+    source:P.source || r.from || host, source_url:r.source || '', image_url:P.image_url || '', categories:r.tags.slice(), rating:P.rating || 0, on_favorites:!!r.fav,
     servings:P.servings || '', prep_time:P.prep_time || '', cook_time:P.cook_time || '', total_time:P.total_time || '', difficulty:P.difficulty || '',
     nutritional_info:P.nutritional_info || '', created:P.created || fmtCreated(r.created), photos, photo_large:null,
     photo:main ? `${uuid()}.jpg` : null, photo_data:main ? b64(main.full) : null, photo_hash:main ? (await sha256(new Uint8Array(main.full))).toUpperCase() : null};
@@ -1100,7 +1100,7 @@ function cardHTML(r, st) {
   return `<button class="card${recent ? ' recent' : ''}" data-open="${r.id}"><div class="thumb">${thumbHTML(r)}${r.fav ? '<span class="favb">♥</span>' : ''}${recent ? '<span class="recentb">Made recently</span>' : ''}</div>
     <div class="cbody"><div class="ctitle${r.title ? '' : ' untitled'}">${esc(r.title || 'Untitled recipe')}</div><div class="cmeta${last ? '' : ' dimmeta'}">${meta}</div></div></button>`;
 }
-const hay = r => { const T = typed(r) || {}; return (r.title + ' ' + r.tags.join(' ') + ' ' + r.ingredients.join(' ') + ' ' + r.notes + ' ' + (T.ingredients || '') + ' ' + (T.directions || '') + ' ' + (r.text || '')).toLowerCase(); };
+const hay = r => { const T = typed(r) || {}; return (r.title + ' ' + r.tags.join(' ') + ' ' + r.ingredients.join(' ') + ' ' + r.notes + ' ' + (r.from || '') + ' ' + (T.ingredients || '') + ' ' + (T.directions || '') + ' ' + (r.text || '')).toLowerCase(); };
 function sortList(list, st) {
   const by = S.sort;
   const az = (a, b) => (a.title || '~').localeCompare(b.title || '~', undefined, {numeric:true, sensitivity:'base'});
@@ -1490,12 +1490,22 @@ function stepHTML(s, label) {
   return out + esc(s.slice(last));
 }
 
+/* "From …": a person or class (r.from, plain text), a web page (r.source), or both.
+   r.similar marks a link that is a close match found later, not the page the recipe came from. */
+const srcURL = s => s ? (/^https?:/i.test(s) ? s : 'https://' + s) : '';
+const srcHost = s => { try { return new URL(srcURL(s)).hostname.replace(/^www\./, ''); } catch (e) { return s; } };
+function fromHTML(r) {
+  const link = r.source ? `<a href="${esc(srcURL(r.source))}" target="_blank" rel="noopener" title="${esc(r.source)}">${esc(srcHost(r.source))}</a>` : '';
+  if (r.from && link) return `From ${esc(r.from)} · ${r.similar ? 'similar recipe at ' : ''}${link}`;
+  if (r.from) return `From ${esc(r.from)}`;
+  if (link) return r.similar ? `A similar recipe online: ${link}` : `From ${link}`;
+  return '';
+}
 function recipeCardHTML(r, T) {
   const k = scaleOf(r.id);
   const serves = T.servings ? scaleParts(T.servings, k) : null;
   const meta = [T.servings && (k !== 1 && serves ? 'Serves ' + esc(serves.pre) + `<b class="amt">${esc(serves.amt)}</b>` + esc(serves.rest) : 'Serves ' + esc(T.servings)), T.prep_time && 'Prep ' + esc(T.prep_time), T.cook_time && 'Cook ' + esc(T.cook_time), T.total_time && 'Total ' + esc(T.total_time)].filter(Boolean);
   const ings = lines(T.ingredients), steps = lines(T.directions).filter(s => !/^step\s*\d+\.?$/i.test(s));
-  const src = r.source ? (/^https?:/i.test(r.source) ? r.source : 'https://' + r.source) : '';
   const canScale = ings.some(l => !isSubhead(l) && scaleParts(l.replace(/^[•·▢*-]\s*/, ''), 1));
   let n = 0; const title = r.title || 'Recipe';
   return `<article class="rcard"><h1>${esc(r.title || 'Untitled recipe')}</h1>
@@ -1506,7 +1516,7 @@ function recipeCardHTML(r, T) {
       <ul class="ing">${ings.map(l => isSubhead(l) ? `<li class="sub">${esc(l)}</li>` : `<li>${scaleHTML(l.replace(/^[•·▢*-]\s*/, ''), k)}</li>`).join('')}</ul>` : ''}
     ${steps.length ? `<h3>Directions</h3><ol class="dir">${steps.map(s => (++n, isSubhead(s)) ? `<li class="sub">${esc(s)}</li>` : /^(notes?|tips?|freeze option|make ahead)\s*:/i.test(s) ? `<li class="tip">${esc(s)}</li>` : `<li>${stepHTML(s.replace(/^(step\s*)?\d+[.):]?\s+/i, ''), `Step ${n} · ${title}`)}</li>`).join('')}</ol>` : ''}
     ${r.notes ? `<h3>Notes</h3><div class="rnotes">${esc(r.notes)}</div>` : ''}
-    ${src ? `<div class="from">From <a href="${esc(src)}" target="_blank" rel="noopener">${esc(r.source)}</a></div>` : ''}
+    ${fromHTML(r) ? `<div class="from">${fromHTML(r)}</div>` : ''}
     ${r.pages.length ? `<div class="scanlink"><button class="btn" data-showscan>📄 See the scanned page</button></div>` : ''}</article>`;
 }
 function setView(v) { S.view = v; saveS(); renderReader(); }
@@ -1613,7 +1623,7 @@ function renderInfo() {
     <div class="ro2">${n ? `Made ${n === 1 ? 'once' : n + ' times'}` : ''}${isRecent(st, r.id) ? ' · <b style="color:var(--yel)">made recently</b>' : ''}</div>
     <h4>Main ingredients</h4>${r.ingredients.length ? `<ul>${r.ingredients.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<div class="ro2">None yet. Tap ✏️ Edit to add the main ones, so the Fridge can find this recipe.</div>'}
     ${r.notes ? `<h4>Notes</h4><div class="notes">${esc(r.notes)}</div>` : ''}
-    ${r.source ? `<h4>From</h4><a href="${esc(/^https?:/i.test(r.source) ? r.source : 'https://' + r.source)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(r.source)}</a>` : ''}
+    ${fromHTML(r) ? `<h4>Where it's from</h4><div class="ro2" style="word-break:break-word">${fromHTML(r)}</div>` : ''}
     ${hist.length ? `<h4>When we made it</h4>${hist.map(c => `<div class="hist"><span>${esc(fmtDay(c.date))}${c.note ? ` · <span style="color:var(--mu)">${esc(c.note)}</span>` : ''}</span><span><button data-editcook="${c.id}" aria-label="Change">✎</button> <button data-uncook="${c.id}" aria-label="Remove">✕</button></span></div>`).join('')}` : ''}
     ${r.paprika && r.paprika.rating ? `<h4>Rating (from Paprika)</h4><div class="ro">${'★'.repeat(Math.min(5, r.paprika.rating))}<span style="color:var(--dim)">${'★'.repeat(Math.max(0, 5 - r.paprika.rating))}</span></div>` : ''}
     <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="rCookOther">🗓️ Made it another day</button><button class="btn" id="rPaprika" title="Make a file Paprika can open, to send to a friend">🌶️ Send to Paprika</button></div>`;
@@ -1707,7 +1717,9 @@ function openEditor(id) {
     <label class="field"><span>Main ingredients: one per line, just the key things (chicken, rice, broccoli). The Fridge uses these.</span><textarea id="eIngs" rows="6">${esc(r.ingredients.join('\n'))}</textarea></label>
     ${r.text && !r.ingredients.length && guessIngredients(r.text).length ? '<button class="btn" id="eGuess">✨ Fill in from the page text</button>' : ''}
     <label class="field"><span>Notes</span><textarea id="eNotes" rows="3" placeholder="e.g. Use half the chili powder. Great with rice.">${esc(r.notes)}</textarea></label>
-    <label class="field"><span>Where it's from (website, optional)</span><input id="eSource" value="${esc(r.source)}" autocomplete="off" inputmode="url"></label>
+    <label class="field"><span>Who it's from (a person, class or cookbook, optional)</span><input id="eFrom" value="${esc(r.from || '')}" autocomplete="off" placeholder="e.g. Aunt Lill"></label>
+    <label class="field"><span>Website (optional)</span><input id="eSource" value="${esc(r.source)}" autocomplete="off" inputmode="url"></label>
+    ${r.similar && r.source ? '<label class="toggle" style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="eSimilar" checked> The website is a similar recipe, not where this one came from</label>' : ''}
     <h4>Pages</h4><div class="pages" id="ePages"></div>
     ${r.text ? `<details style="margin-top:14px"><summary style="color:var(--mu);cursor:pointer;min-height:40px">Words read from the page (used for search)</summary><label class="field"><textarea id="eText" rows="8">${esc(r.text)}</textarea></label></details>` : ''}
     <div class="sheetfoot"><button class="btn danger" id="eDel">🗑 Delete recipe</button><button class="btn primary" id="eDone">Done</button></div>`, () => { render(); if (R.open) renderReader(); });
@@ -1722,6 +1734,8 @@ function openEditor(id) {
     r.full[el.dataset.full] = el.value.replace(/\s+$/, '');
   });
   $('#eSource').oninput = () => { r.source = $('#eSource').value.trim(); };
+  $('#eFrom').oninput = () => { r.from = $('#eFrom').value.trim(); };
+  if ($('#eSimilar')) $('#eSimilar').onchange = () => { r.similar = $('#eSimilar').checked; };
   if ($('#eText')) $('#eText').oninput = () => { r.text = $('#eText').value; };
   sh.addEventListener('change', save);
   if ($('#eGuess')) $('#eGuess').onclick = () => { r.ingredients = guessIngredients(r.text); $('#eIngs').value = r.ingredients.join('\n'); $('#eGuess').remove(); save(); };
@@ -1783,7 +1797,7 @@ async function deliverBackup(full, share) {
 }
 async function restoreBackup(fileOrFiles) {
   const files = [].concat(fileOrFiles);
-  let added = 0, updated = 0, meals = 0, k = 0;
+  let added = 0, updated = 0, meals = 0, k = 0, filled = 0, patches = 0;
   try {
   for (const file of files) {
     k++;
@@ -1791,6 +1805,19 @@ async function restoreBackup(fileOrFiles) {
     let data;
     try { data = JSON.parse(await file.text()); } catch (e) { throw new Error(`${file.name} is not a Recipe Box backup file`); }
     if (data.app !== 'recipe-box' || !Array.isArray(data.recipes)) throw new Error(`${file.name} is not a Recipe Box backup file`);
+    if (data.patch) {   // an update file: fills in blanks, and swaps a broken link only if it is still the old one
+      patches++;
+      const same = (a, b) => (a || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '').toLowerCase() === (b || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '').toLowerCase();
+      for (const p of data.recipes) {
+        const loc = byId(p.id); if (!loc) continue;
+        let ch = false;
+        if (p.from && !loc.from) { loc.from = p.from; ch = true; }
+        if (p.ifSource !== undefined) { if (loc.source && same(loc.source, p.ifSource)) { loc.source = p.source || ''; loc.similar = !!p.similar; ch = true; } }
+        else if (p.source && !loc.source) { loc.source = p.source; loc.similar = !!p.similar; ch = true; }
+        if (ch) { loc.updated = Date.now(); await DB.put('recipes', loc); filled++; }
+      }
+      continue;
+    }
     if (data.images) for (const [id, im] of Object.entries(data.images)) {
       if (await DB.get('images', id)) continue;
       await DB.put('images', {id, type:im.type || 'image/jpeg', w:im.w, h:im.h, full:unb64(im.full), thumb:unb64(im.thumb)});
@@ -1808,7 +1835,9 @@ async function restoreBackup(fileOrFiles) {
     }
   }
     hideToast(); closeSheet(); render();
-    toast(`Restored${files.length > 1 ? ` ${files.length} files` : ''}: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added.`, [], 7000);
+    const onlyPatch = added + updated + meals === 0 && patches === files.length;
+    toast(onlyPatch ? (filled ? `Updated where ${plural(filled, 'recipe')} ${filled === 1 ? 'is' : 'are'} from.` : 'Nothing to change: every recipe already has these updates.')
+      : `Restored${files.length > 1 ? ` ${files.length} files` : ''}: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added${filled ? `, ${filled} "From" lines filled in` : ''}.`, [], 7000);
   } catch (e) {
     hideToast(); render();
     toast("Couldn't restore: " + esc(e.message) + (k > 1 ? `. ${k > 2 ? `The ${k - 1} files before it were` : 'The file before it was'} restored (${plural(added, 'new recipe')}).` : ''));
