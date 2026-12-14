@@ -269,6 +269,9 @@ select.sel{min-height:52px;border-radius:16px;border:1px solid var(--line);backg
 .field textarea{min-height:120px;resize:vertical;line-height:1.4}
 .field input:focus,.field textarea:focus,.addline input:focus,.search:focus-within{border-color:var(--ac)}
 .sheetfoot{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.duprow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.duprow .btnrow{flex-shrink:0}
+.dupmeta{font-size:14px;color:var(--mu)}
 .sheetfoot .btn{flex:1}
 .pages{display:flex;gap:10px;flex-wrap:wrap}
 .pg{width:110px;background:var(--s2);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
@@ -1341,7 +1344,14 @@ async function importFiles(files, mode, targetRecipe) {
   const prog = $('#prog'), txt = $('#progTxt'), bar = $('#progBar');
   const show = !targetRecipe;
   if (show) { prog.classList.remove('hidden'); $('#addResult').classList.add('hidden'); }
-  const made = [], errors = []; let combined = targetRecipe || null, seq = 0, skipped = 0, fromPaprika = 0;
+  const made = [], errors = []; let combined = targetRecipe || null, seq = 0, skipped = 0, fromPaprika = 0, dupPages = 0;
+  // A scanned page whose text matches a recipe already in the box: ask before adding it again.
+  const isDupPage = async (r, name) => {
+    const copy = pageCopy(r); if (!copy) return false;
+    if (await confirmBox(`<b>${esc(name)}</b> looks like a page that's already in the box, as <b>${esc(copy.title || 'Untitled recipe')}</b>. Add it again anyway?`, 'Add anyway')) return false;
+    for (const id of r.pages) await deleteImage(id);
+    return true;
+  };
   const base = Date.now();
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
@@ -1353,7 +1363,9 @@ async function importFiles(files, mode, targetRecipe) {
         for (const [k, p] of list.entries()) {
           if (p.uid && recipes.some(r => r.paprika && r.paprika.uid === p.uid)) { skipped++; continue; }
           if (list.length > 1) say(`, recipe ${k + 1} of ${list.length}`);
-          const r = await recipeFromPaprika(p, base + seq++); await saveRecipe(r); made.push(r); fromPaprika++;
+          const r = await recipeFromPaprika(p, base + seq++);
+          if (findCopy(r)) { for (const id of r.pages.concat(r.photo ? [r.photo] : [])) await deleteImage(id); skipped++; continue; }
+          await saveRecipe(r); made.push(r); fromPaprika++;
         }
         continue;
       }
@@ -1363,9 +1375,14 @@ async function importFiles(files, mode, targetRecipe) {
       if (mode === 'one' || targetRecipe) {
         if (!combined) combined = newRecipe(f, res, base + seq++);
         else { combined.pages.push(...res.ids); if (res.text) combined.text = (combined.text ? combined.text + '\n' : '') + res.text; }
-      } else { const r = newRecipe(f, res, base + seq++); await saveRecipe(r); made.push(r); }
+      } else {
+        const r = newRecipe(f, res, base + seq++);
+        if (await isDupPage(r, f.name)) { dupPages++; continue; }
+        await saveRecipe(r); made.push(r);
+      }
     } catch (e) { errors.push(`${f.name}: ${e.message || e}`); }
   }
+  if (combined && !targetRecipe && await isDupPage(combined, files.length > 1 ? 'These pages' : files[0].name)) { dupPages++; combined = null; }
   if (combined) {
     if (!combined.ingredients.length) combined.ingredients = guessIngredients(combined.text);
     await saveRecipe(combined); if (!targetRecipe) made.push(combined);
@@ -1377,7 +1394,7 @@ async function importFiles(files, mode, targetRecipe) {
     $('#addResult').classList.remove('hidden');
     $('#addResultTitle').textContent = made.length ? `Added ${plural(made.length, 'recipe')} 🎉` : 'Nothing was added';
     $('#addResultSub').innerHTML = (made.length > fromPaprika ? 'Tap one to read it, then ✏️ Edit to give it a title, tags and main ingredients.' : made.length ? 'Tap one to read it.' : '') +
-      (fromPaprika ? ` ${plural(fromPaprika, 'recipe')} came from Paprika.` : '') + (skipped ? ` ${plural(skipped, 'Paprika recipe')} ${skipped === 1 ? 'was' : 'were'} already in the box, so ${skipped === 1 ? 'it was' : 'they were'} skipped.` : '') + (errors.length ? `<br><b style="color:var(--bad)">Couldn't add:</b> ${errors.map(esc).join('<br>')}` : '');
+      (fromPaprika ? ` ${plural(fromPaprika, 'recipe')} came from Paprika.` : '') + (skipped ? ` ${plural(skipped, 'Paprika recipe')} ${skipped === 1 ? 'was' : 'were'} already in the box, so ${skipped === 1 ? 'it was' : 'they were'} skipped.` : '') + (dupPages ? ` ${dupPages === 1 ? '1 scan was' : dupPages + ' scans were'} already in the box, so ${dupPages === 1 ? 'it was' : 'they were'} left out.` : '') + (errors.length ? `<br><b style="color:var(--bad)">Couldn't add:</b> ${errors.map(esc).join('<br>')}` : '');
     const st = stats();
     $('#addResultGrid').innerHTML = made.map(r => cardHTML(r, st)).join('');
     hydrate($('#addResultGrid'));
@@ -1757,7 +1774,8 @@ function openEditor(id) {
 const niceTag = s => { s = s.trim().replace(/\s+/g, ' '); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
 async function deleteRecipe(id) {
   const r = byId(id); if (!r) return;
-  for (const p of r.pages.concat(r.photo ? [r.photo] : [])) await deleteImage(p);
+  const usedElsewhere = new Set(recipes.filter(x => x.id !== id).flatMap(x => x.pages.concat(x.photo ? [x.photo] : [])));
+  for (const p of r.pages.concat(r.photo ? [r.photo] : [])) if (!usedElsewhere.has(p)) await deleteImage(p);
   for (const c of cooked.filter(c => c.recipeId === id)) await DB.del('cooked', c.id);
   cooked = cooked.filter(c => c.recipeId !== id);
   await DB.del('recipes', id); recipes = recipes.filter(x => x.id !== id);
@@ -1795,9 +1813,57 @@ async function deliverBackup(full, share) {
     await deliver(file, share, `Backup ready: <b>${esc(file.name)}</b>`);
   } catch (e) { toast('Backup failed: ' + esc(e.message)); }
 }
+/* ====== duplicates ====== */
+// Same recipe = same name AND the same ingredients (or, if not typed, the same scanned text).
+// Same dish from a different source has different ingredients, so it is kept.
+const normT = t => (t || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+const normX = t => (t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const pageText = r => { const s = normX(r.text); return s.length > 80 ? s : ''; };
+const ingText = r => { const T = typed(r); return normX(T && T.ingredients || (r.ingredients || []).join(' ')); };
+function sameRecipe(a, b) {
+  if (!normT(a.title) || normT(a.title) !== normT(b.title)) return false;
+  const ia = ingText(a), ib = ingText(b);
+  if (ia && ib) return ia === ib;
+  const pa = pageText(a);
+  return !!pa && pa === pageText(b);
+}
+const findCopy = r => recipes.find(x => x.id !== r.id && sameRecipe(x, r));
+const pageCopy = r => { const p = pageText(r); return p ? recipes.find(x => x.id !== r.id && pageText(x) === p) : null; };
+function dupGroups() {
+  const keys = new Map(), put = (k, r) => { if (!keys.has(k)) keys.set(k, []); keys.get(k).push(r); };
+  for (const r of recipes) { if (normT(r.title)) put('Same name|' + normT(r.title), r); if (pageText(r)) put('Same scanned page|' + pageText(r), r); }
+  const seen = new Set(), out = [];
+  for (const [k, list] of keys) {
+    if (list.length < 2) continue;
+    const sig = list.map(r => r.id).sort().join();
+    if (seen.has(sig)) continue; seen.add(sig);
+    // one page that holds two different recipes (both typed, different ingredients) is not a duplicate
+    if (k.startsWith('Same scanned page') && list.every(r => ingText(r)) && new Set(list.map(ingText)).size === list.length && new Set(list.map(r => normT(r.title))).size === list.length) continue;
+    out.push({why: k.split('|')[0], list});
+  }
+  return out;
+}
+function openDuplicates() {
+  const groups = dupGroups();
+  const row = r => `<div class="duprow"><div><b>${esc(r.title || 'Untitled recipe')}</b><br><span class="dupmeta">${esc([r.from, r.source ? srcHost(r.source) : '', plural(r.pages.length, 'page'), typed(r) ? 'typed' : 'scan only', 'added ' + new Date(r.created).toLocaleDateString()].filter(Boolean).join(' · '))}</span></div>
+    <div class="btnrow"><button class="btn" data-dopen="${r.id}">Open</button><button class="btn danger" data-ddel="${r.id}">Delete</button></div></div>`;
+  openSheet(`<h2>Find duplicates</h2>
+    ${groups.length ? `<p>These recipes have the same name or the same scanned page. If they really are different recipes (say, the same dish from two sources), keep both.</p>` +
+      groups.map(g => `<h4>${esc(g.why)}</h4>${g.list.map(row).join('')}`).join('') : `<p>No duplicates: all ${plural(recipes.length, 'recipe')} have different names and pages. 👍</p>`}
+    <div class="sheetfoot"><button class="btn primary" id="dDone">Done</button></div>`);
+  $('#dDone').onclick = closeSheet;
+  $('#sheet').onclick = async e => {
+    const o = e.target.closest('[data-dopen]'), d = e.target.closest('[data-ddel]');
+    if (o) { const id = o.dataset.dopen; closeSheet(); openReader(id, [id]); }
+    if (d) { const r = byId(d.dataset.ddel); if (!r) return;
+      if (!await confirmBox(`Delete this copy of <b>${esc(r.title || 'this recipe')}</b> and its pages? This can't be undone (unless you have a backup).`, 'Delete', true)) return;
+      await deleteRecipe(r.id); toast('Recipe deleted.'); openDuplicates(); }
+  };
+}
+
 async function restoreBackup(fileOrFiles) {
   const files = [].concat(fileOrFiles);
-  let added = 0, updated = 0, meals = 0, k = 0, filled = 0, patches = 0;
+  let added = 0, updated = 0, meals = 0, k = 0, filled = 0, patches = 0, dups = 0;
   try {
   for (const file of files) {
     k++;
@@ -1818,16 +1884,29 @@ async function restoreBackup(fileOrFiles) {
       }
       continue;
     }
-    if (data.images) for (const [id, im] of Object.entries(data.images)) {
-      if (await DB.get('images', id)) continue;
-      await DB.put('images', {id, type:im.type || 'image/jpeg', w:im.w, h:im.h, full:unb64(im.full), thumb:unb64(im.thumb)});
-    }
+    // A recipe that is new here but is the same recipe as one already in the box is skipped,
+    // and its meals are logged against the copy that is already here.
+    const toAdd = [], toUpd = [], moved = {};
     for (const r of data.recipes) {
       const loc = byId(r.id);
-      if (!loc) { await DB.put('recipes', r); recipes.push(r); added++; }
-      else if ((r.updated || 0) > (loc.updated || 0)) { await DB.put('recipes', r); Object.assign(loc, r); updated++; }
+      if (!loc) {
+        const copy = findCopy(r) || toAdd.find(x => sameRecipe(x, r));
+        if (copy) { moved[r.id] = copy.id; dups++; } else toAdd.push(r);
+      } else if ((r.updated || 0) > (loc.updated || 0)) toUpd.push([r, loc]);
     }
-    for (const c of data.cooked || []) if (!cooked.some(x => x.id === c.id)) { await DB.put('cooked', c); cooked.push(c); meals++; }
+    const need = new Set(toAdd.concat(toUpd.map(x => x[0])).flatMap(r => (r.pages || []).concat(r.photo ? [r.photo] : [])));
+    if (data.images) for (const [id, im] of Object.entries(data.images)) {
+      if (!need.has(id) || await DB.get('images', id)) continue;
+      await DB.put('images', {id, type:im.type || 'image/jpeg', w:im.w, h:im.h, full:unb64(im.full), thumb:unb64(im.thumb)});
+    }
+    for (const r of toAdd) { await DB.put('recipes', r); recipes.push(r); added++; }
+    for (const [r, loc] of toUpd) { await DB.put('recipes', r); Object.assign(loc, r); updated++; }
+    for (let c of data.cooked || []) {
+      const mv = moved[c.recipeId];
+      if (mv) c = {...c, recipeId: mv};
+      if (cooked.some(x => x.id === c.id || (mv && x.recipeId === mv && x.date === c.date))) continue;
+      await DB.put('cooked', c); cooked.push(c); meals++;
+    }
     if (data.settings) {
       if (Array.isArray(data.settings.fridgeExtra)) S.fridgeExtra = [...new Set(S.fridgeExtra.concat(data.settings.fridgeExtra))];
       if (Array.isArray(data.settings.shop)) for (const i of data.settings.shop) if (i && i.id && i.text && !S.shop.some(x => x.id === i.id)) S.shop.push(i);
@@ -1837,7 +1916,7 @@ async function restoreBackup(fileOrFiles) {
     hideToast(); closeSheet(); render();
     const onlyPatch = added + updated + meals === 0 && patches === files.length;
     toast(onlyPatch ? (filled ? `Updated where ${plural(filled, 'recipe')} ${filled === 1 ? 'is' : 'are'} from.` : 'Nothing to change: every recipe already has these updates.')
-      : `Restored${files.length > 1 ? ` ${files.length} files` : ''}: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added${filled ? `, ${filled} "From" lines filled in` : ''}.`, [], 7000);
+      : `Restored${files.length > 1 ? ` ${files.length} files` : ''}: ${plural(added, 'new recipe')}, ${updated} updated, ${plural(meals, 'meal')} added${filled ? `, ${filled} "From" lines filled in` : ''}${dups ? `. ${plural(dups, 'duplicate')} already in the box ${dups === 1 ? 'was' : 'were'} skipped` : ''}.`, [], 7000);
   } catch (e) {
     hideToast(); render();
     toast("Couldn't restore: " + esc(e.message) + (k > 1 ? `. ${k > 2 ? `The ${k - 1} files before it were` : 'The file before it was'} restored (${plural(added, 'new recipe')}).` : ''));
@@ -1868,9 +1947,10 @@ async function openSettings() {
       <button class="btn" id="pExport">🌶️ Send ${UI.chip !== 'all' || UI.q ? `these ${plural(visibleList().length, 'recipe')}` : `all ${plural(recipes.length, 'recipe')}`} to Paprika</button>
     </div>
     <p style="font-size:14.5px">In Paprika, share a recipe (or export recipes) and save the file to Files, then add it here. Recipes you send open in Paprika with their title, tags, ingredients, notes and a picture of the page.</p>
-    <p style="font-size:14.5px">A <b>full backup</b> has every page, for safekeeping or setting up another iPad. <b>Notes only</b> has titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step. Restoring merges: nothing on this device is deleted. You can pick several backup files at once (tap <b>Select</b> in the file picker).</p>
+    <p style="font-size:14.5px">A <b>full backup</b> has every page, for safekeeping or setting up another iPad. <b>Notes only</b> has titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step. Restoring merges: nothing on this device is deleted, and a recipe that's already here (same name and ingredients) isn't added twice. You can pick several backup files at once (tap <b>Select</b> in the file picker).</p>
     <h4>Clean up</h4>
     <div class="btnrow" style="justify-content:flex-start">
+      <button class="btn" id="bDups">🔍 Find duplicates</button>
       ${samples ? `<button class="btn" id="bSamples">Remove the ${samples} sample recipes</button>` : '<button class="btn" id="bAddSamples">Add sample recipes</button>'}
       <button class="btn danger" id="bErase">Erase everything</button>
     </div>
@@ -1884,6 +1964,7 @@ async function openSettings() {
   if ($('#bShare')) $('#bShare').onclick = () => deliverBackup(true, true);
   $('#bNotes').onclick = () => deliverBackup(false, false);
   $('#bRestore').onclick = () => $('#backupIn').click();
+  $('#bDups').onclick = openDuplicates;
   if ($('#bSamples')) $('#bSamples').onclick = async () => { for (const r of recipes.filter(r => r.sample)) await deleteRecipe(r.id); closeSheet(); toast('Sample recipes removed.'); };
   if ($('#bAddSamples')) $('#bAddSamples').onclick = () => { closeSheet(); addSamples(); };
   $('#pImport').onclick = () => $('#papIn').click();
