@@ -52,7 +52,8 @@ Everything is saved **only on the device** (in the browser's IndexedDB). Nothing
 
 In **⚙︎ Settings**:
 - **Save full backup** saves every page, title, tag and meal into one `.json` file. Keep it in Files or iCloud Drive.
-- **Send to another iPad** opens the share sheet, so you can AirDrop the backup to a second iPad.
+- **Send my recipes to someone** makes a file of all your recipes (or the ones you've searched or filtered to) to email, text or AirDrop. The other person opens the app from its link and taps **➕ Add → Recipes someone sent me**. Your meal log, shopping list and favorites are left out, and the pages are made a little smaller. A big collection is split into files small enough to email.
+- **Send to my other iPad** opens the share sheet, so you can AirDrop the backup to a second iPad.
 - **Save notes only** is a small file with titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step.
 - **Restore or merge a backup** adds what's in a backup file. Nothing on the device is deleted, and the newest edit of each recipe wins.
 

@@ -327,6 +327,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
       <h2>The recipe box is empty</h2>
       <p>Add scanned recipe pages, or try it out with a few sample recipes first.</p>
       <button class="btn primary big" data-go="add">➕ Add recipe pages</button>
+      <button class="btn big" data-loadsent>📥 Recipes someone sent me</button>
       <button class="btn big" id="sampleBtn1">🍋 Try sample recipes</button>
     </div>
     <div class="empty hidden" id="emptyFilter"><div class="emo">🤷</div><h2>Nothing matches</h2><p>Try a different word, or clear the filters.</p><button class="btn" id="clearFilters">Show all recipes</button></div>
@@ -407,6 +408,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
         <button class="btn big" id="typeOne">✍️ Type one in</button>
         <button class="btn big" id="fromPaprika">🌶️ From Paprika</button>
         <button class="btn big" id="pasteOne">📋 Paste a recipe</button>
+        <button class="btn big" data-loadsent>📥 Recipes someone sent me</button>
       </div>
       <div class="radio" role="radiogroup" aria-label="How to group the files">
         <button class="chip on" data-mode="each">Each file is one recipe</button>
@@ -1897,6 +1899,88 @@ async function deliverBackup(full, share) {
     await deliver(file, share, `Backup ready: <b>${esc(file.name)}</b>`);
   } catch (e) { toast('Backup failed: ' + esc(e.message)); }
 }
+/* ====== send many recipes to another person ======
+   Like a backup, but without this device's own things (meal log, shopping list, favorites), with the
+   pages made smaller, and split into files small enough to email. It loads with restoreBackup. */
+const SHARE_MAX = 17 * 1048576; // most mail services stop at 20 to 25 MB, and attachments grow by a third on the way
+async function sharePage(id) {
+  const rec = await DB.get('images', id); if (!rec) return null;
+  let {full, w, h} = rec;
+  try {
+    const {img, url} = await loadImg(new Blob([full], {type:rec.type || 'image/jpeg'}));
+    const k = Math.min(1, 1700 / Math.max(img.naturalWidth, img.naturalHeight)), c = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k)), x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    const small = await (await toBlob(c, .78)).arrayBuffer();
+    if (small.byteLength < full.byteLength) { full = small; w = c.width; h = c.height; }
+    c.width = c.height = 0;
+  } catch (e) {} // can't shrink it: send it as it is
+  return JSON.stringify(id) + `:{"w":${w},"h":${h},"type":"image/jpeg","full":"${b64(full)}","thumb":"${b64(rec.thumb)}"}`;
+}
+async function makeShareFiles(list, withNotes, onProg, max = SHARE_MAX) {
+  const packs = []; let cur = null;
+  for (const [i, r] of list.entries()) {
+    if (onProg(i) === false) return null;
+    const imgs = new Map(); let size = 0;
+    for (const id of new Set(r.pages.concat(r.photo ? [r.photo] : []))) { const im = await sharePage(id); if (im) { imgs.set(id, im); size += im.length; } }
+    const rec = JSON.stringify({...r, fav:false, notes:withNotes ? r.notes || '' : ''}); size += rec.length;
+    if (!cur || cur.size + size > max) packs.push(cur = {recs:[], imgs:new Map(), size:0});
+    cur.recs.push(rec); imgs.forEach((v, k) => cur.imgs.set(k, v)); cur.size += size;
+  }
+  const head = JSON.stringify({app:'recipe-box', version:1, exported:new Date().toISOString(), full:true, share:true}).slice(0, -1);
+  return packs.map((p, i) => {
+    const parts = [head + ',"recipes":[' + p.recs.join(',') + '],"images":{'];
+    [...p.imgs.values()].forEach((v, j) => parts.push((j ? ',' : '') + v));
+    parts.push('}}');
+    return {n:p.recs.length, file:new File(parts, `recipes-to-share-${today()}${packs.length > 1 ? `-${i + 1}-of-${packs.length}` : ''}.json`, {type:'application/json'})};
+  });
+}
+const appLink = () => location.protocol === 'https:' ? location.origin + location.pathname : 'https://mikeiem.github.io/Recipes/';
+const shareSteps = n => `Here are my recipes for the Recipe Box app (free, nothing to buy).
+
+1. Save the attached ${n > 1 ? 'files (there are ' + n + ')' : 'file'} to your device. On an iPad or iPhone: touch and hold the attachment, then Save to Files.
+2. Open ${appLink()}
+   On an iPad or iPhone, open it in Safari, tap Share, then Add to Home Screen, and open Recipe Box from the Home Screen.
+3. Tap Add, then "Recipes someone sent me", and pick the ${n > 1 ? 'files' : 'file'}.`;
+function openShareAll() {
+  const all = sortList(recipes.filter(r => !r.sample), stats()), seen = UI.chip !== 'all' || UI.q ? visibleList().filter(r => !r.sample) : [];
+  if (!all.length) return toast('There are no recipes of your own to send yet.');
+  let list = seen.length && seen.length < all.length ? seen : all;
+  openSheet(`<h2>📤 Send my recipes to someone</h2>
+    ${list !== all ? `<div class="chips wrap" id="saWhich"><button class="chip on" data-w="seen">These ${seen.length}</button><button class="chip" data-w="all">All ${all.length}</button></div>` : `<p>All ${plural(all.length, 'recipe')}, with their scanned pages.</p>`}
+    <p>They open Recipe Box from its web link and load the file. Your meal log, shopping list and favorites are not included.</p>
+    <label class="toggle"><span>Include my notes</span><input type="checkbox" id="saNotes" checked></label>
+    <div id="saBody" style="margin-top:14px"><button class="btn primary big" id="saGo">Get them ready</button></div>
+    <div class="sheetfoot"><button class="btn" id="saDone">Close</button></div>`);
+  const body = $('#saBody'); let run = 0, busy = false;
+  const reset = () => { run++; body.innerHTML = '<button class="btn primary big" id="saGo">Get them ready</button>'; $('#saGo').onclick = go; };
+  const share = async files => {
+    if (busy) return; busy = true;
+    const full = {files, title:'My recipes', text:shareSteps(files.length)};
+    try { await navigator.share(navigator.canShare(full) ? full : {files}); }
+    catch (e) { if (e.name !== 'AbortError') toast("Couldn't open the share sheet. Please tap Send again, or send one file at a time.", [], 7000); }
+    busy = false;
+  };
+  const save = f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  const mb = f => f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB';
+  async function go() {
+    const me = ++run, picked = list;
+    body.innerHTML = '<p id="saProg" aria-live="polite">Getting them ready…</p>';
+    let packs;
+    try {
+      packs = await makeShareFiles(picked, $('#saNotes').checked, i => { if (me !== run || !body.isConnected) return false; $('#saProg').textContent = `Getting them ready… ${i + 1} of ${picked.length}`; });
+    } catch (e) { if (me === run && body.isConnected) { reset(); toast("Couldn't get the recipes ready: " + esc(e.message || e)); } return; }
+    if (!packs || me !== run || !body.isConnected) return;
+    const files = packs.map(x => x.file), can = !!(navigator.canShare && navigator.canShare({files:[files[0]]})), many = files.length > 1;
+    body.innerHTML = `<p><b>Ready.</b> ${many ? `It's ${files.length} files, because one would be too big to email. Email them one at a time. A text or AirDrop may take them all together.` : can ? 'Pick Messages, Mail or AirDrop next, then the person.' : 'Save the file, then attach it to an email or message.'}</p>
+      ${packs.map((x, i) => `<div class="toggle"><span>${many ? `File ${i + 1} of ${files.length}: ` : ''}${plural(x.n, 'recipe')}, ${mb(x.file)}</span><button class="btn${many ? '' : ' primary'}" style="flex:none;white-space:nowrap" data-f="${i}">${can ? '📤 Send…' : '💾 Save'}</button></div>`).join('')}
+      <div class="btnrow" style="justify-content:flex-start;margin-top:12px">${many ? `<button class="btn" id="saAll">${can ? '📤 Send all together' : '💾 Save all'}</button>` : ''}<button class="btn" id="saCopy">📋 Copy the how-to for them</button></div>`;
+    $$('[data-f]', body).forEach(b => b.onclick = () => can ? share([files[b.dataset.f]]) : save(files[b.dataset.f]));
+    if (many) $('#saAll').onclick = () => can ? share(files) : files.forEach(save);
+    $('#saCopy').onclick = async () => { try { await navigator.clipboard.writeText(shareSteps(files.length)); toast('Copied. Paste it into your message.'); } catch (e) { toast("Couldn't copy from here."); } };
+  }
+  $('#saGo').onclick = go; $('#saNotes').onchange = reset; $('#saDone').onclick = closeSheet;
+  $$('#saWhich .chip').forEach(b => b.onclick = () => { list = b.dataset.w === 'all' ? all : seen; $$('#saWhich .chip').forEach(x => x.classList.toggle('on', x === b)); reset(); });
+}
 /* ====== duplicates ====== */
 // Same recipe = same name AND the same ingredients (or, if not typed, the same scanned text).
 // Same dish from a different source has different ingredients, so it is kept.
@@ -1984,7 +2068,7 @@ async function restoreBackup(fileOrFiles) {
       await DB.put('images', {id, type:im.type || 'image/jpeg', w:im.w, h:im.h, full:unb64(im.full), thumb:unb64(im.thumb)});
     }
     for (const r of toAdd) { await DB.put('recipes', r); recipes.push(r); added++; }
-    for (const [r, loc] of toUpd) { await DB.put('recipes', r); Object.assign(loc, r); updated++; }
+    for (let [r, loc] of toUpd) { if (data.share) r = {...r, fav:!!loc.fav, notes:r.notes || loc.notes || ''}; await DB.put('recipes', r); Object.assign(loc, r); updated++; }
     for (let c of data.cooked || []) {
       const mv = moved[c.recipeId];
       if (mv) c = {...c, recipeId: mv};
@@ -2021,7 +2105,8 @@ async function openSettings() {
     <p style="margin-top:0">Everything is saved only on this device. ${esc(usage)} ${persisted ? 'Storage is protected. ✅' : ''}${S.lastBackup ? ` Last backup: ${esc(fmtDay(S.lastBackup))}.` : ''}</p>
     <div class="btnrow" style="justify-content:flex-start">
       <button class="btn" id="bFull">💾 Save full backup</button>
-      ${canShare ? '<button class="btn" id="bShare">📤 Send to another iPad</button>' : ''}
+      ${canShare ? '<button class="btn" id="bShare">📤 Send to my other iPad</button>' : ''}
+      <button class="btn" id="bPerson">📤 Send my recipes to someone</button>
       <button class="btn" id="bNotes">📝 Save notes only (small)</button>
       <button class="btn" id="bRestore">📥 Restore or merge a backup</button>
     </div>
@@ -2031,6 +2116,7 @@ async function openSettings() {
       <button class="btn" id="pExport">🌶️ Send ${UI.chip !== 'all' || UI.q ? `these ${plural(visibleList().length, 'recipe')}` : `all ${plural(recipes.length, 'recipe')}`} to Paprika</button>
     </div>
     <p style="font-size:14.5px">In Paprika, share a recipe (or export recipes) and save the file to Files, then add it here. Recipes you send open in Paprika with their title, tags, ingredients, notes and a picture of the page.</p>
+    <p style="font-size:14.5px"><b>Send my recipes to someone</b> makes a file to email, text or AirDrop. They open Recipe Box from its link and load it with <b>➕ Add → Recipes someone sent me</b>.</p>
     <p style="font-size:14.5px">A <b>full backup</b> has every page, for safekeeping or setting up another iPad. <b>Notes only</b> has titles, tags, ingredients and the meal log, for keeping two iPads that already have the same pages in step. Restoring merges: nothing on this device is deleted, and a recipe that's already here (same name and ingredients) isn't added twice. You can pick several backup files at once (tap <b>Select</b> in the file picker).</p>
     <h4>Clean up</h4>
     <div class="btnrow" style="justify-content:flex-start">
@@ -2046,6 +2132,7 @@ async function openSettings() {
   $('#sAwake').onchange = () => { S.keepAwake = $('#sAwake').checked; saveS(); };
   $('#bFull').onclick = () => deliverBackup(true, false);
   if ($('#bShare')) $('#bShare').onclick = () => deliverBackup(true, true);
+  $('#bPerson').onclick = openShareAll;
   $('#bNotes').onclick = () => deliverBackup(false, false);
   $('#bRestore').onclick = () => $('#backupIn').click();
   $('#bDups').onclick = openDuplicates;
@@ -2075,6 +2162,7 @@ function openHelp() {
     <p><b>⏲ Timers:</b> times in the steps, like <b style="color:#a8462c">⏲ 20 minutes</b>, are buttons. Tap one to start a countdown; it floats at the top right, keeps going if you close the recipe, and rings when it's done. Several can run at once. ❚❚ pauses, +1 adds a minute, ✕ stops. Keep Recipe Box open for the sound: an iPad can't ring from a closed app.</p>
     <p><b>🛒 Shopping list:</b> open a recipe and tap <b>🛒</b>, untick what you already have, and the rest goes on the list, grouped by store aisle. Tap things off in the store, or type extras at the top. <b>📤 Send</b> shares the list as a text message or note.</p>
     <p><b>📤 Send a recipe:</b> open it and tap <b>📤 Send</b> to text, email or AirDrop it to someone. It sends the version you're looking at, the typed recipe as words or the scanned page as a picture, and you can switch between them before it goes.</p>
+    <p><b>📤 Send all your recipes:</b> in ⚙︎ Settings, tap <b>Send my recipes to someone</b>, then email, text or AirDrop the file. They open Recipe Box from its link and tap <b>➕ Add → Recipes someone sent me</b>.</p>
     <p><b>➕ Add</b> takes scanned pages (JPG, PNG or PDF) or a photo. Everything stays on this device. Save a backup now and then from ⚙︎ Settings.</p>
     <p><b>🌶️ Paprika:</b> to get a recipe from a friend who uses the Paprika app, have them share it, save the file to Files, then tap <b>➕ Add → From Paprika</b>. To send one back, open it and tap <b>🌶️ Send to Paprika</b> in the details (or send many from ⚙︎ Settings). If someone emails a recipe as plain words instead, copy the words and tap <b>➕ Add → 📋 Paste a recipe</b>.</p>
     <p><b>🎲 Surprise me</b> opens a random recipe you haven't made recently.</p>
@@ -2282,6 +2370,7 @@ $('#pageIn').onchange = async e => {
 };
 $('#fromPaprika').onclick = () => $('#papIn').click();
 $('#pasteOne').onclick = openPaste;
+$$('[data-loadsent]').forEach(b => b.onclick = () => $('#backupIn').click());
 $('#papIn').onchange = e => {
   const fs = [...e.target.files]; e.target.value = '';
   if (!fs.length) return;
