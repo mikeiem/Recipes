@@ -248,6 +248,7 @@ select.sel{min-height:52px;border-radius:16px;border:1px solid var(--line);backg
 .rbot .nav{min-width:64px;font-size:26px}
 #rFav.on{color:#ff7a8a}
 @media(max-width:600px){.rbot .lbl:not(.keep){display:none}.rbot .btn{padding:0 12px}.rbot .nav{min-width:52px}}
+@media(max-width:480px){.rbot{gap:5px}.rbot .btn{padding:0 8px}.rbot .nav{min-width:44px;padding:0}#rCook{flex-direction:column;gap:0;min-width:0;padding:0 4px;line-height:1.15}#rCook .lbl{font-size:13px}}
 .zoombtns{display:flex;gap:6px}
 @media(max-width:600px){.zoombtns{display:none}}
 
@@ -447,6 +448,7 @@ body.reading #toast{bottom:calc(90px + var(--safe-b))}
     <button class="btn nav" id="rPrev" aria-label="Previous recipe" title="Previous (←)">‹</button>
     <button class="btn primary grow" id="rCook" title="We made this (C)">🍳<span class="lbl keep"> We made this</span></button>
     <button class="btn" id="rShop" title="Add to shopping list (L)" aria-label="Add to shopping list">🛒<span class="lbl"> List</span></button>
+    <button class="btn" id="rSend" title="Send this recipe to someone (S)" aria-label="Send this recipe">📤<span class="lbl"> Send</span></button>
     <button class="btn" id="rFav" title="Favorite (F)" aria-label="Favorite">♥<span class="lbl"> Favorite</span></button>
     <button class="btn" id="rEdit" title="Edit details (E)" aria-label="Edit">✏️<span class="lbl"> Edit</span></button>
     <button class="btn nav" id="rNext" aria-label="Next recipe" title="Next (→)">›</button>
@@ -1029,6 +1031,88 @@ async function deliver(file, share, readyMsg) {
   if (await doShare()) return;
   // Safari only opens the share sheet straight after a tap, so ask for one more tap.
   toast(readyMsg || `Ready: <b>${esc(file.name)}</b>`, [['Share…', doShare], ['Save', download]], 30000);
+}
+
+/* ====== send a recipe to someone (text message, email, AirDrop) ====== */
+/* The typed recipe as plain words, with the batch size that's showing. */
+function recipeText(r, withNotes = true) {
+  const T = typed(r) || {}, k = scaleOf(r.id), out = [r.title || 'Untitled recipe'];
+  const meta = [T.servings && 'Serves ' + scaleText(String(T.servings), k), T.prep_time && 'Prep ' + T.prep_time, T.cook_time && 'Cook ' + T.cook_time, T.total_time && 'Total ' + T.total_time].filter(Boolean);
+  if (meta.length) out.push(meta.join(' · '));
+  if (T.description) out.push('', T.description);
+  const ings = T.ingredients ? lines(T.ingredients) : r.ingredients;
+  if (ings.length) {
+    out.push('', 'INGREDIENTS');
+    if (k !== 1) out.push(`(Amounts are ${SCALES.find(s => s[0] === k)[1].replace('×', ' times')} the recipe. The steps, times and pan size are as written.)`);
+    ings.forEach(l => out.push(isSubhead(l) ? l : '• ' + scaleText(l.replace(/^[•·▢*-]\s*/, ''), k)));
+  }
+  const steps = lines(T.directions).filter(s => !/^step\s*\d+\.?$/i.test(s));
+  if (steps.length) {
+    let n = 0; out.push('', 'DIRECTIONS');
+    steps.forEach(s => out.push(isSubhead(s) || /^(notes?|tips?|freeze option|make ahead)\s*:/i.test(s) ? s : `${++n}. ` + s.replace(/^(step\s*)?\d+[.):]?\s+/i, '')));
+  }
+  if (withNotes && r.notes) out.push('', 'NOTES', r.notes);
+  const from = [r.from && 'From ' + r.from, r.source && (r.similar ? 'Similar recipe: ' : r.from ? '' : 'From ') + srcURL(r.source)].filter(Boolean);
+  if (from.length) out.push('', ...from);
+  return out.join('\n');
+}
+async function scanFiles(r) {
+  const base = (r.title || 'Recipe').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Recipe', out = [];
+  for (const [i, id] of r.pages.entries()) {
+    const im = await DB.get('images', id);
+    if (im) out.push(new File([im.full], `${base}${r.pages.length > 1 ? ` page ${i + 1}` : ''}.jpg`, {type:'image/jpeg'}));
+  }
+  return out;
+}
+function openSend(id) {
+  const r = byId(id); if (!r) return;
+  const hasText = !!typed(r) || !r.pages.length, hasScan = r.pages.length > 0;
+  let what = hasText && (S.view !== 'scan' || !hasScan) ? 'text' : 'scan', files = null, busy = false; // start with the version that's showing
+  openSheet(`<h2>📤 Send this recipe</h2><p>${esc(r.title || 'Untitled recipe')}</p>
+    ${hasText && hasScan ? '<div class="chips wrap" id="sendWhat"><button class="chip" data-what="text">📝 Typed recipe</button><button class="chip" data-what="scan">📄 Scanned page</button></div>' : ''}
+    <p id="sendSub"></p>
+    ${hasText && r.notes ? '<label class="toggle" id="sendNotesRow"><span>Include the notes</span><input type="checkbox" id="sendNotes" checked></label>' : ''}
+    <div id="sendBtns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"></div>
+    <div class="sheetfoot"><button class="btn" id="sendCancel">Cancel</button></div>`);
+  const box = $('#sendBtns'); // also tells a slow page load whether this sheet is still the open one
+  const text = () => recipeText(r, !$('#sendNotes') || $('#sendNotes').checked);
+  const share = async data => {
+    if (busy) return; busy = true;
+    try { await navigator.share(data); if (box.isConnected) closeSheet(); }
+    catch (e) { if (e.name !== 'AbortError') toast("Couldn't open the share sheet. Please tap Send again."); }
+    busy = false;
+  };
+  const save = f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  const draw = () => {
+    if (!box.isConnected) return;
+    $$('#sendWhat .chip').forEach(b => { b.classList.toggle('on', b.dataset.what === what); b.setAttribute('aria-pressed', b.dataset.what === what); });
+    if ($('#sendNotesRow')) $('#sendNotesRow').style.display = what === 'text' ? '' : 'none';
+    const n = files ? files.length : 0, pic = n === 1 ? 'a picture' : `${n} pictures`, it = n === 1 ? 'it' : 'them';
+    let btns = [], sub;
+    if (what === 'text') {
+      const can = !!navigator.share;
+      sub = 'Goes as words they can read, copy or print.' + (can ? ' Pick Messages, Mail or AirDrop next.' : '');
+      btns = can ? [['📤 Send…', () => share({title:r.title || 'Recipe', text:text()})]]
+        : [['✉️ Email', () => { location.href = `mailto:?subject=${encodeURIComponent('Recipe: ' + (r.title || 'Untitled recipe'))}&body=${encodeURIComponent(text().replace(/\r?\n/g, '\r\n'))}`; }],
+          ['📋 Copy the words', async () => { try { await navigator.clipboard.writeText(text()); closeSheet(); toast('Copied the recipe. Paste it into a message or email.'); } catch (e) { toast("Couldn't copy the recipe from here."); } }]];
+    } else if (!files) sub = 'Getting the page ready…';
+    else if (!n) sub = "The scanned page couldn't be found on this device.";
+    else if (navigator.canShare && navigator.canShare({files})) {
+      sub = `Goes as ${pic} of the original page. Pick Messages, Mail or AirDrop next.`;
+      btns = [['📤 Send…', () => share({files, title:r.title || 'Recipe'})]];
+    } else {
+      sub = `This browser can't attach pictures for you. Save ${it} here, then attach ${it} to a message or email.`;
+      btns = [[n === 1 ? '💾 Save the picture' : `💾 Save ${n} pictures`, () => { files.forEach(save); closeSheet(); toast(`Saved ${pic}. Attach ${it} to a message or email.`); }]];
+    }
+    $('#sendSub').textContent = sub;
+    box.innerHTML = btns.map((b, i) => `<button class="btn big${i ? '' : ' primary'}" data-b="${i}">${b[0]}</button>`).join('');
+    $$('button', box).forEach(b => b.onclick = btns[b.dataset.b][1]);
+  };
+  $$('#sendWhat .chip').forEach(b => b.onclick = () => { what = b.dataset.what; draw(); });
+  $('#sendCancel').onclick = closeSheet;
+  draw();
+  // Load the pages now: Safari only opens the share sheet straight after a tap, so they have to be ready by then.
+  if (hasScan) scanFiles(r).catch(() => []).then(f => { files = f; draw(); });
 }
 
 /* ====== ingredient matching ====== */
@@ -1990,6 +2074,7 @@ function openHelp() {
     <p><b>Bigger or smaller batch:</b> on a typed recipe, tap <b>½×</b>, <b>1½×</b>, <b>2×</b> or <b>3×</b> above the ingredients. The amounts change (shown in red), and 🛒 adds the changed amounts to the shopping list. The steps, times and pan size stay as written. It goes back to 1× next time the app opens.</p>
     <p><b>⏲ Timers:</b> times in the steps, like <b style="color:#a8462c">⏲ 20 minutes</b>, are buttons. Tap one to start a countdown; it floats at the top right, keeps going if you close the recipe, and rings when it's done. Several can run at once. ❚❚ pauses, +1 adds a minute, ✕ stops. Keep Recipe Box open for the sound: an iPad can't ring from a closed app.</p>
     <p><b>🛒 Shopping list:</b> open a recipe and tap <b>🛒</b>, untick what you already have, and the rest goes on the list, grouped by store aisle. Tap things off in the store, or type extras at the top. <b>📤 Send</b> shares the list as a text message or note.</p>
+    <p><b>📤 Send a recipe:</b> open it and tap <b>📤 Send</b> to text, email or AirDrop it to someone. It sends the version you're looking at, the typed recipe as words or the scanned page as a picture, and you can switch between them before it goes.</p>
     <p><b>➕ Add</b> takes scanned pages (JPG, PNG or PDF) or a photo. Everything stays on this device. Save a backup now and then from ⚙︎ Settings.</p>
     <p><b>🌶️ Paprika:</b> to get a recipe from a friend who uses the Paprika app, have them share it, save the file to Files, then tap <b>➕ Add → From Paprika</b>. To send one back, open it and tap <b>🌶️ Send to Paprika</b> in the details (or send many from ⚙︎ Settings). If someone emails a recipe as plain words instead, copy the words and tap <b>➕ Add → 📋 Paste a recipe</b>.</p>
     <p><b>🎲 Surprise me</b> opens a random recipe you haven't made recently.</p>
@@ -2004,6 +2089,7 @@ function openHelp() {
       <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Zoom in / out / fit</td></tr>
       <tr><td><kbd>/</kbd></td><td>Search</td></tr>
       <tr><td><kbd>L</kbd></td><td>Add the recipe to the shopping list</td></tr>
+      <tr><td><kbd>S</kbd> in a recipe</td><td>Send it to someone</td></tr>
       <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Smaller / bigger batch (½× to 3×)</td></tr>
       <tr><td><kbd>1</kbd>–<kbd>5</kbd></td><td>Recipes / Recently made / Fridge / Shopping / Add</td></tr>
       <tr><td><kbd>S</kbd></td><td>Surprise me</td></tr>
@@ -2178,6 +2264,7 @@ $('#shopClearAll').onclick = async () => {
   if (!S.shop.length || !await confirmBox(`Clear all ${plural(S.shop.length, 'item')} from the shopping list?`, 'Clear the list', true)) return;
   const before = S.shop.slice(); S.shop = []; saveShop(); shopUndo(before, 'Cleared the shopping list.');
 };
+$('#rSend').onclick = () => { const id = R.ids[R.i]; if (id) openSend(id); };
 $('#rShop').onclick = () => { const id = R.ids[R.i]; if (id) openShopPicker(id); };
 $('#pickFiles').onclick = () => $('#fileIn').click();
 $('#takePhoto').onclick = () => $('#camIn').click();
@@ -2231,6 +2318,7 @@ document.addEventListener('keydown', e => {
     else if (k === 'c' || k === 'C') $('#rCook').click();
     else if (k === 'f' || k === 'F') toggleFav();
     else if (k === 'l' || k === 'L') $('#rShop').click();
+    else if (k === 's' || k === 'S') { e.preventDefault(); $('#rSend').click(); }
     else if ((k === '[' || k === ']') && $('#pcol [data-scale]')) { const i = SCALES.findIndex(s => s[0] === scaleOf(R.ids[R.i])) + (k === ']' ? 1 : -1); if (SCALES[i]) setScale(SCALES[i][0]); }
     else if (k === 'e' || k === 'E') $('#rEdit').click();
     else if (k === 'i' || k === 'I') $('#rInfo').click();

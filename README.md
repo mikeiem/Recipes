@@ -16,6 +16,7 @@ It's one self-contained `index.html` file (HTML, CSS and JavaScript together), w
 
 - **📖 Recipes**: every page as a card. Search for any word (*chicken*, *soup*), tap a tag, or sort by *Not made in a while*. Tap a card to open the page.
 - **Reading a recipe**: a recipe with typed ingredients and steps opens as large, clean text: servings and times at the top, then ingredients (tap one to tick it off while you cook) and numbered steps. Tap **📄** (or press `V`) to see the original scanned page, and tap it again to go back. A recipe that's only a scan opens on the page. Swipe left or right to flip to the next recipe. Pinch or double-tap to zoom. The screen stays on while a recipe is open.
+- **📤 Send** (in an open recipe) texts, emails or AirDrops it to someone: a typed recipe goes as words, a scanned page goes as a picture. It starts with the version you're looking at, and you can switch before sending.
 - **🍳 We made this** logs the meal for today (*Other day* changes the date, and you can add a note). Anything made in the last 14 days (you can change this) is marked **Made recently**.
 - **🗓️ Recently made**: what you've had over the past weeks, old favorites to bring back, and recipes you haven't tried yet.
 - **🥕 Fridge**: tap what you have, and it lists the recipes that use it, fewest missing ingredients first. Pantry basics (salt, oil, butter, flour…) never count as missing.
@@ -64,6 +65,7 @@ In **⚙︎ Settings**:
 | `F` | Favorite |
 | `E` | Edit details |
 | `I` | Show or hide details |
+| `S` | In a recipe: send it to someone |
 | `V` | Typed recipe / scanned page |
 | `+` `−` `0` | Zoom in / out / fit |
 | `/` | Search |
