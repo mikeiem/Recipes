@@ -2166,6 +2166,7 @@ function openHelp() {
     <p><b>➕ Add</b> takes scanned pages (JPG, PNG or PDF) or a photo. Everything stays on this device. Save a backup now and then from ⚙︎ Settings.</p>
     <p><b>🌶️ Paprika:</b> to get a recipe from a friend who uses the Paprika app, have them share it, save the file to Files, then tap <b>➕ Add → From Paprika</b>. To send one back, open it and tap <b>🌶️ Send to Paprika</b> in the details (or send many from ⚙︎ Settings). If someone emails a recipe as plain words instead, copy the words and tap <b>➕ Add → 📋 Paste a recipe</b>.</p>
     <p><b>🎲 Surprise me</b> opens a random recipe you haven't made recently.</p>
+    <p><b>Pull down from the top</b> to get the latest version of the app, when you open it from the Home Screen. Your recipes stay as they are.</p>
     <h2 style="margin-top:18px;font-size:20px">Keyboard (with a keyboard attached)</h2>
     <table>
       <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd></td><td>Previous / next recipe</td></tr>
@@ -2463,6 +2464,77 @@ function makeIcons() {
   setTab(recipes.length ? 'recipes' : 'recipes');
   if ((S.timers || []).length) drawTimers();
 })();
+</script>
+<script>
+/* ---------- Pull down for the latest version ----------
+   Safari does this itself in a normal tab. An app opened from the iPhone or iPad Home Screen has no such
+   gesture (and no reload button), so this adds it there. Everywhere else it does nothing.
+   busy():   return a short message to refuse, when a reload would lose something.
+   before(): runs just before the reload.   skip: parts of the page with their own drag. */
+(({ busy = () => "", before = () => {}, skip = "" }) => {
+  if (navigator.standalone !== true) return;
+  const FAR = 110, KEY = "pulledToRefresh", pill = document.createElement("div");
+  let from = null, dist = 0, working = false, timer = 0;
+  pill.setAttribute("role", "status");
+  pill.style.cssText = "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));z-index:2147483000;transform:translate(-50%,-90px);opacity:0;" +
+    "background:#1e1e1e;color:#fff;border:1px solid #777;border-radius:20px;padding:8px 16px;font:600 15px/1.3 system-ui,-apple-system,sans-serif;white-space:nowrap;pointer-events:none";
+  document.body.append(pill);
+  const show = (d, text, glide) => {
+    clearTimeout(timer);
+    if (text) pill.textContent = text;
+    pill.style.transition = glide && !matchMedia("(prefers-reduced-motion:reduce)").matches ? "transform .2s,opacity .2s" : "none";
+    pill.style.opacity = d ? Math.min(1, d / 40) : 0;
+    pill.style.transform = `translate(-50%,${d ? Math.min(0, d - 60) : -90}px)`;
+  };
+  const say = text => { show(60, text, true); timer = setTimeout(() => show(0, "", true), 3000); };
+  // Only from the very top of the page, and never from a box, a window on top, or something being typed.
+  const canPull = t => {
+    if (!(t instanceof Element) || document.querySelector("dialog[open]") || t.closest("input,select,textarea,[contenteditable]") || skip && t.closest(skip)) return false;
+    if (document.activeElement?.matches("input:not([type=checkbox],[type=radio],[type=range],[type=button]),textarea,[contenteditable]")) return false;
+    if (scrollY > 0 || visualViewport && (visualViewport.scale > 1.01 || visualViewport.offsetTop > 0)) return false;   // zoomed in: dragging moves around
+    for (; t && t !== document.documentElement; t = t.parentElement)
+      if (t.scrollTop > 0 || getComputedStyle(t).position === "fixed") return false;
+    return true;
+  };
+  addEventListener("touchstart", e => {
+    dist = 0;
+    if (from?.on) show(0, "", true);
+    from = e.touches.length === 1 && !working && canPull(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false } : null;
+  }, { passive: true });
+  addEventListener("touchmove", e => {
+    if (!from) return;
+    const x = e.touches[0].clientX - from.x, y = e.touches[0].clientY - from.y;
+    if (!from.on) {
+      if (e.touches.length > 1 || y <= 0 || Math.abs(x) > y) { if (x || y) from = null; return; }
+      from.on = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    dist = Math.max(0, y);
+    show(dist, dist >= FAR ? "Let go to refresh" : "Pull down to refresh");
+  }, { passive: false });
+  addEventListener("touchend", () => {
+    if (!from?.on) return;
+    from = null;
+    if (dist >= FAR) refresh(); else show(0, "", true);
+  });
+  addEventListener("touchcancel", () => { if (from?.on) show(0, "", true); from = null; });
+  async function refresh() {
+    const why = busy();
+    if (why) return say(why);
+    working = true; show(60, "Getting the latest…", true);
+    // Fetch a fresh copy first: it replaces the saved one, and if there is no connection the open app stays as it is.
+    let ok = false;
+    try { const r = await fetch(location.pathname + location.search, { cache: "reload", signal: AbortSignal.timeout(15000) }); ok = r.ok && !!(await r.text()); } catch { /* offline */ }
+    working = false;
+    if (!ok) return say("Couldn't refresh. Check your connection.");
+    const late = busy();                       // something may have started while it was fetching
+    if (late) return say(late);
+    before();
+    try { sessionStorage.setItem(KEY, "1"); } catch { /* private mode */ }
+    location.reload();
+  }
+  try { if (sessionStorage.getItem(KEY)) { sessionStorage.removeItem(KEY); say("You have the latest version"); } } catch { /* private mode */ }
+})({ busy: () => importing ? "Wait until your pages are added" : "" });
 </script>
 </body>
 </html>
